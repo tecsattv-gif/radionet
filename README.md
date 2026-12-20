@@ -1,6 +1,10 @@
 # Web rádio por Bluetooth no rádio do caminhão
 
-Programa à parte, só para a **ESP32-WROOM-32D**. Baixa uma web rádio pelo hotspot do celular e manda o som por Bluetooth (A2DP) ao rádio do caminhão, como se fosse um telefone. Não faz parte das versões publicadas do GuardBox.
+Programa só para a **ESP32-WROOM-32D**. Baixa uma web rádio pelo hotspot do celular e manda o som por Bluetooth (A2DP) ao rádio do caminhão, como se fosse um telefone.
+
+Repositório próprio desde a 0.2.7: o código estava na pasta `radio-bt` do repositório GuardBox (ramo `trabalho/radio-bt`) e veio para aqui com todo o histórico. Não faz parte das versões do GuardBox.
+
+**Compilar:** ESP-IDF 5.5.4, alvo `esp32`. Antes, na pasta do ESP-IDF: `git apply patches/bt-a2dp-memoria.patch patches/bt-avrc-titulo.patch` (caminhos deste repositório). Depois `idf.py build` e `idf.py merge-bin -o radio-caminhao.bin` (gravar em `0x0`). Sem acesso ao registo de componentes: copiar `esp_audio_codec` 2.4.1 de github.com/espressif/esp-adf-libs para `components/` e usar `IDF_COMPONENT_MANAGER=0`.
 
 - **Rádios:** as da lista do app **WebRádio** (Firebase, projeto WebRadio001), a mesma da sincronização entre celulares. Troca-se de rádio com **▶|** (próxima) e **|◀** (anterior) no rádio do caminhão, ou com um toque curto no botão **BOOT** da placa (próxima). A placa lembra a última rádio.
 - **Código da lista:** no app, Configurações > Geral > Sincronizar celulares. Na placa: campo "Código da lista" na página de configuração, ou na consola `codigo` seguido do código (com ou sem traços) e depois `atualizar`.
