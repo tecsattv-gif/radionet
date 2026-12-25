@@ -1,6 +1,6 @@
 idf_component_register(
-    SRCS "main.c" "radio.c" "dsp.c" "ui.c" "config_web.c" "lista.c" "util.c" "rn_16.c" "rn_20.c" "rn_28.c" "rn_44.c"
-    INCLUDE_DIRS "."
-    REQUIRES placa lvgl nvs_flash esp_wifi esp_netif esp_event esp_http_server esp_http_client esp-tls mbedtls lwip driver esp_driver_i2s esp_driver_gpio
+    SRCS "main.c" "radio.c" "dsp.c" "ligacao.c" "../../fio/fio.c" "ui.c" "config_web.c" "lista.c" "util.c" "rn_16.c" "rn_20.c" "rn_28.c" "rn_44.c"
+    INCLUDE_DIRS "." "../../fio"
+    REQUIRES placa lvgl nvs_flash esp_wifi esp_netif esp_event esp_http_server esp_http_client esp-tls mbedtls lwip driver esp_driver_i2s esp_driver_uart esp_timer esp_driver_gpio
     PRIV_REQUIRES esp_audio_codec)
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-format-truncation)

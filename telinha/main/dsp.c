@@ -13,7 +13,7 @@ typedef struct { float b0, b1, b2, a1, a2; } coef_t;
 static coef_t s_c[EQ_N];
 static volatile int s_db[EQ_N];
 static int s_feito[EQ_N];
-static float s_z[EQ_N][2], s_ganho = 1;
+static float s_z[2][EQ_N][2], s_ganho = 1;
 static float s_am[FFT];
 static volatile unsigned s_p;
 
@@ -41,32 +41,37 @@ static void calcular(int i, int db)   // extremos em prateleira, meio em sino (f
     s_c[i] = k;
 }
 
-void dsp_mono(const int16_t *lr, float *m, size_t fr)
+void dsp_som(const int16_t *lr, float *e, float *d, size_t fr)
 {
-    for (size_t i = 0; i < fr; i++) m[i] = ((int32_t)lr[i * 2] + lr[i * 2 + 1]) * 0.5f;
+    float *c[2] = {e, d};
+    for (size_t i = 0; i < fr; i++) { e[i] = lr[i * 2]; d[i] = lr[i * 2 + 1]; }
     for (int b = 0; b < EQ_N; b++) {
         int db = s_db[b];
         if (db != s_feito[b]) { calcular(b, db); s_feito[b] = db; }
-        if (!db) { s_z[b][0] = s_z[b][1] = 0; continue; }
+        if (!db) { memset(s_z[0][b], 0, sizeof s_z[0][b]); memset(s_z[1][b], 0, sizeof s_z[1][b]); continue; }
         coef_t k = s_c[b];
-        float z1 = s_z[b][0], z2 = s_z[b][1];
-        for (size_t i = 0; i < fr; i++) {
-            float x = m[i], y = k.b0 * x + z1;
-            z1 = k.b1 * x - k.a1 * y + z2;
-            z2 = k.b2 * x - k.a2 * y;
-            m[i] = y;
+        for (int q = 0; q < 2; q++) {
+            float z1 = s_z[q][b][0], z2 = s_z[q][b][1], *m = c[q];
+            for (size_t i = 0; i < fr; i++) {
+                float x = m[i], y = k.b0 * x + z1;
+                z1 = k.b1 * x - k.a1 * y + z2;
+                z2 = k.b2 * x - k.a2 * y;
+                m[i] = y;
+            }
+            s_z[q][b][0] = z1; s_z[q][b][1] = z2;
         }
-        s_z[b][0] = z1; s_z[b][1] = z2;
     }
     // limitador: reforçar uma banda não distorce, baixa o conjunto por instantes
     float g = s_ganho;
     unsigned p = s_p;
     for (size_t i = 0; i < fr; i++) {
-        float a = fabsf(m[i]);
+        float a = fabsf(e[i]), a2 = fabsf(d[i]);
+        if (a2 > a) a = a2;
         if (a * g > 32000) g = 32000 / a;
         else if (g < 1) g += (1 - g) * 0.00005f;
-        m[i] *= g;
-        s_am[p++ % FFT] = m[i];
+        e[i] *= g;
+        d[i] *= g;
+        s_am[p++ % FFT] = (e[i] + d[i]) * 0.5f;
     }
     s_ganho = g;
     s_p = p;

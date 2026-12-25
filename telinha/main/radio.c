@@ -2,6 +2,7 @@
 #include "comum.h"
 #include "util.h"
 #include "dsp.h"
+#include "fio.h"
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,7 +36,7 @@ static radio_t s_st;
 static char s_url[LISTA_URL];
 static int s_idx = -1, s_n;
 static _Atomic int s_passo;
-static volatile int s_ir = -1, s_vol = 40;
+static volatile int s_ir = -1, s_vol = 40, s_volbt = 100;
 static volatile bool s_tocar = true, s_lista = true, s_limpar;
 static volatile int s_codec = C_OUTRO;
 static int s_metaint, s_dir;                  // s_dir: sentido a seguir se a rádio não abrir (0 = fica)
@@ -290,11 +291,23 @@ static esp_audio_simple_dec_handle_t abrir_dec(int c)
 
 static void som_sair(int16_t *d, size_t fr)
 {
+    static float e[512], r[512];
+    static int16_t bl[FIO_FR * 2];
+    static size_t nb;
+    dsp_som(d, e, r, fr);
+    if (lig_ativa()) {   // para o Pioneer: estéreo, em blocos certos, ao ritmo da plaquinha
+        float g = s_volbt * s_volbt / 10000.0f;
+        for (size_t i = 0; i < fr; i++) {
+            bl[nb * 2] = (int16_t)(e[i] * g);
+            bl[nb * 2 + 1] = (int16_t)(r[i] * g);
+            if (++nb == FIO_FR) { nb = 0; lig_bloco(bl); }
+        }
+        return;
+    }
+    nb = 0;
     // o alto-falante é um só: junta os dois canais. Volume com curva, para o início não ser alto de mais
-    static float m[512];
-    dsp_mono(d, m, fr);
-    float g = s_vol * s_vol / 10000.0f;
-    for (size_t i = 0; i < fr; i++) d[i * 2] = d[i * 2 + 1] = (int16_t)(m[i] * g);
+    float g = s_vol * s_vol / 20000.0f;
+    for (size_t i = 0; i < fr; i++) d[i * 2] = d[i * 2 + 1] = (int16_t)((e[i] + r[i]) * g);
     size_t w;
     i2s_channel_write(s_i2s, d, fr * 4, &w, portMAX_DELAY);
 }
@@ -454,15 +467,22 @@ void radio_ir(int i) { s_tocar = true; s_ir = i; }
 void radio_tocar(bool sim) { s_tocar = sim; }
 bool radio_a_tocar(void) { return s_tocar; }
 void radio_atualizar_lista(void) { s_lista = true; }
-void radio_volume(int v) { s_vol = v < 0 ? 0 : v > 100 ? 100 : v; }
-int radio_volume_atual(void) { return s_vol; }
+// um volume para o alto-falante e outro para o Pioneer: mexe no que está a tocar
+void radio_volume(int v)
+{
+    v = v < 0 ? 0 : v > 100 ? 100 : v;
+    if (lig_ativa()) s_volbt = v; else s_vol = v;
+}
+int radio_volume_atual(void) { return lig_ativa() ? s_volbt : s_vol; }
+void radio_volume_guardar(void) { bool bt = lig_ativa(); num_gravar(bt ? "volbt" : "vol", bt ? s_volbt : s_vol); }
 
 void radio_iniciar(void)
 {
     s_mx = xSemaphoreCreateMutex();
     s_res = heap_caps_malloc(RES_N, MALLOC_CAP_SPIRAM);
     if (!s_mx || !s_res) { ESP_LOGE(TAG, "sem memória"); abort(); }
-    radio_volume(num_ler("vol", 40));
+    s_vol = num_ler("vol", 40);
+    s_volbt = num_ler("volbt", 100);
     for (int i = 0; i < EQ_N; i++) { char k[5] = {'e', 'q', (char)('0' + i)}; dsp_eq(i, num_ler(k, 0)); }
     esp_mp3_dec_register();
     esp_aac_dec_register();
@@ -483,6 +503,7 @@ void radio_iniciar(void)
     lista_codigo(c, sizeof c);
     s_lista = c[0] != 0;
     escolher(num_ler("atual", 0));
+    lig_iniciar();
     xTaskCreatePinnedToCore(tarefa_rede, "rede", 8192, NULL, 6, NULL, 0);
     xTaskCreatePinnedToCore(tarefa_som, "som", 8192, NULL, 10, NULL, 1);
 }

@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSAO     "0.2.0"
+#define VERSAO     "0.3.0"
 #define URL_PADRAO "http://centova5.transmissaodigital.com:8110/"   // Studio Souto Sertanejo Raiz
 #define AP_NOME    "RadioNet-Tela"
 #define AP_SENHA   "radionet1"
@@ -50,6 +50,18 @@ bool radio_a_tocar(void);
 void radio_atualizar_lista(void);
 void radio_volume(int v);          // 0 a 100
 int  radio_volume_atual(void);
+void radio_volume_guardar(void);
+
+// ligacao.c: fios até à plaquinha do Bluetooth
+void lig_iniciar(void);
+bool lig_ha(void);                 // a plaquinha responde
+bool lig_bluetooth(void);          // e está ligada ao Pioneer
+bool lig_ativa(void);              // e o som vai para lá
+bool lig_bloco(const int16_t *pcm);
+const char *lig_nome(void);
+int  lig_gnd(void);                // 17 ou 18: esse fio está encostado ao GND
+void lig_so_falante(bool sim);
+void lig_diz(char *o, size_t n);
 
 // config_web.c
 void config_web_iniciar(void);

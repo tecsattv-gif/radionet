@@ -162,6 +162,9 @@ void app_main(void)
         if (++seg % 5 == 0) {
             radio_t r;
             radio_estado(&r);
+            char l[120];
+            lig_diz(l, sizeof l);
+            ESP_LOGI(TAG, "plaquinha: %s", l);
             ESP_LOGI(TAG, "Wi-Fi %s | rádio %d/%d %s | estado %d %s %d Hz %d can. | reserva %d%%, %lu cortes, %lu quedas | memória %u (mín. %u), PSRAM %u",
                      g_wifi ? "ok" : "NÃO", r.n ? r.idx + 1 : 0, r.n, r.nome, r.est, r.formato, r.hz, r.canais, r.reserva,
                      (unsigned long)r.cortes, (unsigned long)r.quedas,
