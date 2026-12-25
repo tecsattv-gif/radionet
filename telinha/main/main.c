@@ -111,7 +111,7 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     fuso_por(num_ler("fuso", 0));
-    if (!config) radio_iniciar();
+    if (!config) { busca_iniciar(); radio_iniciar(); }   // antes da tela, que lhes pergunta o estado
 
     bsp_display_cfg_t c = {
         .lvgl_port_cfg = {.task_priority = 4, .task_stack = 8192, .task_affinity = 1, .task_max_sleep_ms = 30, .timer_period_ms = 5},
@@ -150,7 +150,7 @@ void app_main(void)
         esp_netif_sntp_init(&sn);   // acerta a hora quando houver internet
     }
 
-    if (!config) { busca_iniciar(); atualizar_iniciar(); }
+    if (!config) atualizar_iniciar();
     int premido = 0, dec = 0, seg = 0, tent = 0, viva = 0;
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(100));
