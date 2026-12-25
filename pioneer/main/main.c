@@ -19,7 +19,7 @@
 #include "nvs_flash.h"
 
 #define TAG "fio"
-#define VERSAO_P "0.4.0"
+#define VERSAO_P "0.4.1"
 #define PINO_RX 16
 #define PINO_TX 17
 #define BOTAO   GPIO_NUM_0

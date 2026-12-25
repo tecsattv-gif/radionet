@@ -181,12 +181,12 @@ void atualizar_reiniciar(void) { if (s_pronta_p) lig_reiniciar(); esp_restart();
 
 void atualizar_diz(char *o, size_t n)
 {
-    if (s_sit == A_VER) snprintf(o, n, "a procurar versão nova...");
-    else if (s_sit == A_BAIXA) snprintf(o, n, "baixando a %s: %d%%", s_nova, s_pct);
-    else if (s_sit == A_BAIXA_P) snprintf(o, n, "baixando a plaquinha: %d%%", s_pct);
-    else if (s_sit == A_MANDA_P) snprintf(o, n, "passando à plaquinha: %d%%", s_pct);
-    else if (atualizar_pronta()) snprintf(o, n, "nova %s pronta", s_pronta ? s_nova : s_nova_p);
-    else if (s_sit == A_EM_DIA) snprintf(o, n, "em dia");
-    else if (s_sit == A_FALHOU) snprintf(o, n, "não deu, tento depois");
+    if (s_sit == A_VER) snprintf(o, n, "Procurando versão nova...");
+    else if (s_sit == A_BAIXA) snprintf(o, n, "Baixando a %s: %d%%", s_nova, s_pct);
+    else if (s_sit == A_BAIXA_P) snprintf(o, n, "Baixando para a ESP32: %d%%", s_pct);
+    else if (s_sit == A_MANDA_P) snprintf(o, n, "Passando à ESP32: %d%%", s_pct);
+    else if (atualizar_pronta()) snprintf(o, n, "Nova %s pronta: reinicie", s_pronta ? s_nova : s_nova_p);
+    else if (s_sit == A_EM_DIA) snprintf(o, n, "Atualização: em dia");
+    else if (s_sit == A_FALHOU) snprintf(o, n, "Atualização: não deu, tento depois");
     else o[0] = 0;
 }

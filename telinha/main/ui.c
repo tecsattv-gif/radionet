@@ -33,7 +33,9 @@ static lv_obj_t *s_eq[EQ_N], *l_eq[EQ_N];
 static uint8_t alt[BARRAS], pico[BARRAS];
 static unsigned v_lista = ~0u;
 static int marcada = -1, linhas;
-static lv_obj_t *b_guardar, *l_prog, *cx_busca, *teclas, *l_txt, *l_pais;
+static char aviso[110];                // mensagem que fica uns segundos no lugar da música
+static uint32_t aviso_t;
+static lv_obj_t *b_guardar, *b_tirar, *l_prog, *cx_busca, *teclas, *l_txt, *l_pais;
 static char b_txt[40];                 // o que se escreveu na busca
 static int i_pais, guardar_ant = -1;
 static unsigned v_busca = ~0u;
@@ -141,12 +143,67 @@ static void c_brilho(lv_event_t *e)
     if (lv_event_get_code(e) == LV_EVENT_RELEASED) num_gravar("brilho", v);
 }
 
-static void c_guardar(lv_event_t *e)   // + guarda a rádio achada; o lixo tira-a
+static void avisar(const char *t)
+{
+    snprintf(aviso, sizeof aviso, "%s", t);
+    aviso_t = lv_tick_get();
+    por(l_mus, aviso);
+}
+
+static void c_guardar(lv_event_t *e)
 {
     radio_t r;
     radio_estado(&r);
-    if (r.minha) radio_tirar();
-    else if (r.avulsa && !radio_guardar()) por(l_mus, "Não deu para guardar. A telinha guarda até 30 rádios achadas.");
+    if (!r.avulsa) return;
+    if (!radio_guardar()) {
+        avisar(lista_total() - lista_do_app() >= MINHAS_MAX ? "A telinha já tem 30 rádios guardadas. Tire uma primeiro." : "Não deu para guardar. Tente outra vez.");
+        return;
+    }
+    char t[80];
+    radio_estado(&r);
+    snprintf(t, sizeof t, "Guardada na lista: é a n.º %d", r.idx + 1);
+    avisar(t);
+}
+
+static void c_nao(lv_event_t *e) { if (caixa) { lv_obj_del_async(caixa); caixa = NULL; } }
+static void perguntar(lv_obj_t *t, const char *q, const char *sim, lv_event_cb_t cb)
+{
+    if (caixa) return;
+    caixa = lv_obj_create(t);
+    lv_obj_set_size(caixa, 288, 230);
+    lv_obj_center(caixa);
+    lv_obj_set_style_bg_color(caixa, TRILHO, 0);
+    lv_obj_set_style_border_width(caixa, 0, 0);
+    lv_obj_set_style_radius(caixa, 16, 0);
+    lv_obj_set_style_pad_all(caixa, 16, 0);
+    lv_obj_clear_flag(caixa, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *l = texto(caixa, &rn_20, TEXTO, q);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(l, 256);
+    botao(caixa, 0, 138, 122, 60, &rn_20, "Cancelar", false, c_nao);
+    botao(caixa, 134, 138, 122, 60, &rn_20, sim, true, cb);
+}
+
+static char a_tirar[LISTA_NOME];
+static void c_tirar_sim(lv_event_t *e)
+{
+    c_nao(e);
+    radio_t r;
+    radio_estado(&r);
+    if (!r.minha || strcmp(r.nome, a_tirar)) return;   // entretanto mudou de rádio
+    radio_tirar();
+    radio_estado(&r);
+    avisar(r.avulsa ? "Tirada da lista. Para voltar atrás, toque em Guardar." : "Não deu para tirar. Tente outra vez.");
+}
+static void c_tirar(lv_event_t *e)
+{
+    radio_t r;
+    char t[120];
+    radio_estado(&r);
+    if (!r.minha) return;
+    strcpy(a_tirar, r.nome);
+    snprintf(t, sizeof t, "Tirar da lista: %s?", r.nome);
+    perguntar(t_tocar, t, "Tirar", c_tirar_sim);
 }
 
 // ------------------------------------------------------------ barras do som
@@ -273,23 +330,9 @@ static void c_atualizar(lv_event_t *e) { radio_atualizar_lista(); }
 static void c_programa(lv_event_t *e) { if (atualizar_pronta()) atualizar_reiniciar(); else atualizar_ja(); }
 
 static void c_sim(lv_event_t *e) { pedir_config(); }
-static void c_nao(lv_event_t *e) { if (caixa) { lv_obj_del_async(caixa); caixa = NULL; } }
 static void c_wifi(lv_event_t *e)
 {
-    if (caixa) return;
-    caixa = lv_obj_create(t_def);
-    lv_obj_set_size(caixa, 288, 230);
-    lv_obj_center(caixa);
-    lv_obj_set_style_bg_color(caixa, TRILHO, 0);
-    lv_obj_set_style_border_width(caixa, 0, 0);
-    lv_obj_set_style_radius(caixa, 16, 0);
-    lv_obj_set_style_pad_all(caixa, 16, 0);
-    lv_obj_clear_flag(caixa, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_t *l = texto(caixa, &rn_20, TEXTO, "A rádio para e a tela reinicia para mudar o Wi-Fi e o código pelo celular.");
-    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(l, 256);
-    botao(caixa, 0, 138, 122, 60, &rn_20, "Cancelar", false, c_nao);
-    botao(caixa, 134, 138, 122, 60, &rn_20, "Continuar", true, c_sim);
+    perguntar(t_def, "A rádio para e a tela reinicia para mudar o Wi-Fi e o código pelo celular.", "Continuar", c_sim);
 }
 
 // ------------------------------------------------------------ tela e cores
@@ -539,16 +582,16 @@ static void atualizar(lv_timer_t *x)
     if (r.est == R_TOCAR && r.hz) {
         k += snprintf(t + k, sizeof t - k, "   %s", r.formato);
         if (r.kbps) k += snprintf(t + k, sizeof t - k, " %d kbps", r.kbps);
-        if (!r.avulsa && !r.minha) snprintf(t + k, sizeof t - k, " %s", r.canais == 2 ? "estéreo" : "mono");   // aí há um botão ao lado
+        if (!r.minha) snprintf(t + k, sizeof t - k, " %s", r.canais == 2 ? "estéreo" : "mono");   // aí há um botão ao lado
     }
     por(l_num, t);
 
     int gu = r.avulsa ? 1 : r.minha ? 2 : 0;
     if (gu != guardar_ant) {
         guardar_ant = gu;
-        if (gu) lv_obj_clear_flag(b_guardar, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(b_guardar, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_width(l_nome, gu ? 234 : 288);
-        por(lv_obj_get_child(b_guardar, 0), gu == 2 ? LV_SYMBOL_TRASH : LV_SYMBOL_PLUS);
+        if (gu == 1) lv_obj_clear_flag(b_guardar, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(b_guardar, LV_OBJ_FLAG_HIDDEN);
+        if (gu == 2) lv_obj_clear_flag(b_tirar, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(b_tirar, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_width(l_nome, gu == 2 ? 234 : 288);
     }
     int bn;
     unsigned bv;
@@ -576,7 +619,9 @@ static void atualizar(lv_timer_t *x)
     case R_PARADA:   snprintf(t, sizeof t, "Parada"); break;
     default:         snprintf(t, sizeof t, "%s", r.musica[0] ? r.musica : "No ar");
     }
-    por(l_mus, t);
+    if (aviso[0] && lv_tick_elaps(aviso_t) > 5000) aviso[0] = 0;
+    if (aviso[0]) mau = false;
+    por(l_mus, aviso[0] ? aviso : t);
     if (era_mau != mau) { era_mau = mau; lv_obj_set_style_text_color(l_mus, mau ? MAU : COR, 0); }
 
     por(l_play, radio_a_tocar() ? LV_SYMBOL_STOP : LV_SYMBOL_PLAY);
@@ -601,7 +646,7 @@ static void atualizar(lv_timer_t *x)
     if (lig_ha()) z += snprintf(t + z, sizeof t - z, " / %s", lig_versao()[0] ? lig_versao() : "antigo");
     char q[48];
     atualizar_diz(q, sizeof q);
-    if (q[0]) snprintf(t + z, sizeof t - z, "\nAtualização: %s", q);
+    if (q[0]) snprintf(t + z, sizeof t - z, "\n%s", q);
     por(l_prog, atualizar_pronta() ? "Reiniciar" : LV_SYMBOL_REFRESH "  Programa");
     por(l_def, t);
     int g = lig_gnd();   // ajuda para descobrir os fios sem multímetro
@@ -634,8 +679,8 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     lv_label_set_long_mode(l_nome, LV_LABEL_LONG_DOT);
     lv_obj_set_pos(l_nome, 16, 88);
     lv_obj_set_size(l_nome, 288, 76);
-    b_guardar = botao(t_tocar, 258, 66, 54, 50, &rn_20, LV_SYMBOL_PLUS, false, c_guardar);
-    lv_obj_add_flag(b_guardar, LV_OBJ_FLAG_HIDDEN);
+    b_tirar = botao(t_tocar, 258, 66, 54, 50, &rn_20, LV_SYMBOL_TRASH, false, c_tirar);
+    lv_obj_add_flag(b_tirar, LV_OBJ_FLAG_HIDDEN);
     l_mus = texto(t_tocar, &rn_20, COR, "");
     lv_label_set_long_mode(l_mus, LV_LABEL_LONG_DOT);
     lv_obj_set_pos(l_mus, 16, 164);
@@ -659,6 +704,9 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     por_vol(radio_volume_atual());
     botao(t_tocar, 16, 416, 126, 54, &rn_20, LV_SYMBOL_LIST "  Rádios", false, c_lista);
     botao(t_tocar, 152, 416, 152, 54, &rn_20, "Equalizador", false, c_tela_eq);
+    // com uma rádio achada na busca, o botão grande tapa o do equalizador
+    b_guardar = botao(t_tocar, 152, 416, 152, 54, &rn_20, LV_SYMBOL_PLUS "  Guardar", true, c_guardar);
+    lv_obj_add_flag(b_guardar, LV_OBJ_FLAG_HIDDEN);
     tela_eq();
 
     // LISTA
