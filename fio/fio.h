@@ -13,7 +13,13 @@
 // telinha -> plaquinha
 #define FIO_SOM    'P'   // número(2) + 1024 bytes de som (44100 Hz, estéreo, 16 bits)
 #define FIO_TEXTO  'T'   // situação(1) + nome da rádio \0 + música \0
+#define FIO_NOVO   'I'   // atualização do programa da plaquinha: tamanho(4)
+#define FIO_PARTE  'U'   // posição(4) + até FIO_PARTE_N bytes; a plaquinha responde a cada uma
+#define FIO_REINICIAR 'Z'
+#define FIO_PARTE_N 1008
 // plaquinha -> telinha
+#define FIO_VERSAO 'V'   // versão do programa da plaquinha
+#define FIO_FEITO  'R'   // posição que espera a seguir(4) + situação(1): 0 a receber, 1 pronta, 2 falhou
 #define FIO_ESTADO 'E'
 #define FIO_NOME   'N'   // nome do aparelho Bluetooth
 typedef struct __attribute__((packed)) {

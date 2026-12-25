@@ -10,6 +10,7 @@
 #include "esp_event.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
 #include "esp_system.h"
@@ -149,12 +150,14 @@ void app_main(void)
         esp_netif_sntp_init(&sn);   // acerta a hora quando houver internet
     }
 
-    int premido = 0, dec = 0, seg = 0, tent = 0;
+    if (!config) { busca_iniciar(); atualizar_iniciar(); }
+    int premido = 0, dec = 0, seg = 0, tent = 0, viva = 0;
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(100));
         // BOOT: toque curto = próxima rádio; 3 s = configuração
         if (!gpio_get_level(BOTAO)) { if (++premido >= 30) pedir_config(); }
         else { if (premido >= 1 && premido < 10 && !config) radio_mudar(1); premido = 0; }
+        if (viva < 100 && ++viva == 100) esp_ota_mark_app_valid_cancel_rollback();   // 10 s a funcionar: este programa fica
         if (++dec < 10 || config) continue;
         dec = 0;
         if (g_wifi) tent = 0;

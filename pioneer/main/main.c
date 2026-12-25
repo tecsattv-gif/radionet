@@ -10,6 +10,7 @@
 #include "driver/uart.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -18,7 +19,7 @@
 #include "nvs_flash.h"
 
 #define TAG "fio"
-#define VERSAO_P "0.3.0"
+#define VERSAO_P "0.4.0"
 #define PINO_RX 16
 #define PINO_TX 17
 #define BOTAO   GPIO_NUM_0
@@ -96,6 +97,48 @@ static void enviar(uint8_t tipo, const void *d, size_t n)
     uart_write_bytes(PORTA, o, fio_montar(o, tipo, d, n, NULL, 0));
 }
 
+// ---- programa novo, mandado pela telinha: fica pronto e entra quando voltar a ligar
+static esp_ota_handle_t s_ota;
+static const esp_partition_t *s_part;
+static uint32_t s_tam, s_pos;
+static volatile int s_osit;            // 0 a receber, 1 pronta, 2 falhou, 3 tudo recebido e por conferir
+static bool s_aberta;
+
+static void novo(void)
+{
+    uint8_t r[5];
+    if (s_f.tipo == FIO_NOVO && s_f.tam == 4 && s_osit != 3) {
+        if (s_aberta) esp_ota_abort(s_ota);
+        s_aberta = false;
+        memcpy(&s_tam, s_f.d, 4);
+        s_pos = 0;
+        s_part = esp_ota_get_next_update_partition(NULL);
+        s_aberta = s_part && s_tam && s_tam <= s_part->size && esp_ota_begin(s_part, OTA_WITH_SEQUENTIAL_WRITES, &s_ota) == ESP_OK;
+        s_osit = s_aberta ? 0 : 2;
+        ESP_LOGI(TAG, "programa novo: %lu bytes%s", (unsigned long)s_tam, s_aberta ? "" : " (não dá)");
+    } else if (s_f.tipo == FIO_PARTE && s_f.tam > 4 && s_osit == 0 && s_aberta) {
+        uint32_t p, n = s_f.tam - 4;
+        memcpy(&p, s_f.d, 4);
+        if (p == s_pos && n <= s_tam - s_pos) {
+            if (esp_ota_write(s_ota, s_f.d + 4, n) != ESP_OK) { esp_ota_abort(s_ota); s_aberta = false; s_osit = 2; }
+            else if ((s_pos += n) == s_tam) s_osit = 3;
+        }
+    } else if (s_f.tipo == FIO_PARTE && !s_aberta && s_osit == 0) s_osit = 2;   // reiniciou a meio
+    memcpy(r, &s_pos, 4);
+    r[4] = s_osit == 3 ? 0 : s_osit;
+    enviar(FIO_FEITO, r, 5);
+}
+
+static void conferir(void)             // na tarefa principal, para o som não parar
+{
+    if (s_osit != 3) return;
+    s_aberta = false;
+    int e = esp_ota_end(s_ota);        // confere o programa todo (SHA-256)
+    if (e == ESP_OK) e = esp_ota_set_boot_partition(s_part);
+    ESP_LOGI(TAG, "programa novo: %s", e == ESP_OK ? "pronto, entra quando voltar a ligar" : esp_err_to_name(e));
+    s_osit = e == ESP_OK ? 1 : 2;
+}
+
 static void tarefa(void *x)
 {
     const uart_config_t c = {.baud_rate = FIO_BAUD, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE,
@@ -145,7 +188,8 @@ static void tarefa(void *x)
                     ESP_LOGI(TAG, "%s | %s", radio, musica);
                     bt_titulos(radio, musica);
                 }
-            }
+            } else if (s_f.tipo == FIO_NOVO || s_f.tipo == FIO_PARTE) novo();
+            else if (s_f.tipo == FIO_REINICIAR && s_osit == 1) esp_restart();
         }
         if (a - t_viu > 3000000) { g_sit = SIT_SEM_WIFI; vale = false; }
         g_wifi = t_viu && a - t_viu < 3000000;   // aqui quer dizer: a telinha está ligada
@@ -160,6 +204,7 @@ static void tarefa(void *x)
             char nome[40];
             nvs_txt_ler("bt_atual", nome, sizeof nome);
             enviar(FIO_NOME, nome, strlen(nome) + 1);
+            enviar(FIO_VERSAO, VERSAO_P, sizeof VERSAO_P);
         }
     }
 }
@@ -205,7 +250,7 @@ void app_main(void)
     gpio_config(&g);
     s_pcm = malloc(N * 4);
     if (!s_pcm) abort();
-    xTaskCreatePinnedToCore(tarefa, "fio", 4096, NULL, 20, NULL, 1);
+    xTaskCreatePinnedToCore(tarefa, "fio", 5120, NULL, 20, NULL, 1);
     xTaskCreate(consola, "consola", 3072, NULL, 3, NULL);
     bt_iniciar();
     int premido = 0, k = 0;
@@ -213,6 +258,8 @@ void app_main(void)
         vTaskDelay(pdMS_TO_TICKS(100));
         if (!gpio_get_level(BOTAO)) { if (++premido == 30) { ESP_LOGW(TAG, "a esquecer o aparelho Bluetooth"); bt_mudar_aparelho(""); esp_restart(); } }
         else { if (premido >= 1 && premido < 10) radio_mudar(1); premido = 0; }
+        conferir();
+        if (k == 100) esp_ota_mark_app_valid_cancel_rollback();   // 10 s a funcionar: este programa fica
         if (++k % 50) continue;
         ESP_LOGI(TAG, "telinha %s | rádio do caminhão %s%s | reserva %u%%, blocos %lu, perdidos %lu, estragados %lu, falhas de som %lu | memória %u (mín. %u)",
                  g_wifi ? "ok" : "NÃO", bt_ligado() ? "ligado" : "NÃO", g_tocando ? ", som a sair" : "", (unsigned)((s_e - s_l) * 100 / N),

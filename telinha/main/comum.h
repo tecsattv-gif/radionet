@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSAO     "0.3.0"
+#define VERSAO     "0.4.0"
 #define URL_PADRAO "http://centova5.transmissaodigital.com:8110/"   // Studio Souto Sertanejo Raiz
 #define AP_NOME    "RadioNet-Tela"
 #define AP_SENHA   "radionet1"
@@ -25,7 +25,11 @@ bool hora_ler(int *h, int *m, int *dia_sem, int *dia, int *mes);   // false = ai
 #define LISTA_NOME 48
 #define LISTA_URL  400
 int  lista_baixar(void);                 // número de rádios guardadas, ou -1 se não deu
-int  lista_total(void);
+int  lista_total(void);                  // do app + guardadas na telinha
+int  lista_do_app(void);
+#define MINHAS_MAX 30
+int  lista_juntar(const char *nome, const char *url);   // devolve a posição, ou -1 se está cheia
+bool lista_tirar(int i);                 // só as guardadas na telinha
 bool lista_ler(int i, char *nome, size_t nmax, char *url, size_t umax);
 void lista_codigo(char *out, size_t max);
 bool lista_guardar_codigo(const char *c); // "" apaga
@@ -39,12 +43,16 @@ typedef struct {
     char formato[8];               // "MP3", "AAC"
     int hz, canais, kbps, reserva; // reserva em %
     uint32_t cortes, quedas;
+    bool avulsa, minha;            // achada na busca e ainda por guardar; guardada na telinha
     unsigned versao_lista;         // muda quando chega uma lista nova
 } radio_t;
 void radio_iniciar(void);
 void radio_estado(radio_t *o);
 void radio_mudar(int passo);       // +1 próxima, -1 anterior
 void radio_ir(int i);              // rádio i da lista (0 = primeira)
+void radio_avulsa(const char *nome, const char *url);   // toca uma rádio que não está na lista
+bool radio_guardar(void);          // põe a avulsa na lista
+void radio_tirar(void);            // tira da lista a guardada que está a tocar
 void radio_tocar(bool sim);
 bool radio_a_tocar(void);
 void radio_atualizar_lista(void);
@@ -61,7 +69,29 @@ bool lig_bloco(const int16_t *pcm);
 const char *lig_nome(void);
 int  lig_gnd(void);                // 17 ou 18: esse fio está encostado ao GND
 void lig_so_falante(bool sim);
+const char *lig_versao(void);      // "" = programa antigo, sem atualização pelos fios
+// manda um programa novo à plaquinha; "parar" é consultado pelo caminho
+bool lig_atualizar(const uint8_t *d, uint32_t n, volatile int *pct);
+void lig_reiniciar(void);
 void lig_diz(char *o, size_t n);
+
+// busca.c: procura rádios na internet (radio-browser.info)
+#define BUSCA_MAX 40
+typedef struct { char nome[LISTA_NOME], url[LISTA_URL], info[28]; } achada_t;
+typedef enum { B_NADA, B_PROCURA, B_FEITA, B_FALHOU } bsit_t;
+void busca_iniciar(void);
+void busca_pedir(const char *txt, const char *pais);   // pais: "BR", "PT"... ou ""
+bsit_t busca_estado(int *n, unsigned *versao);
+bool busca_ler(int i, achada_t *a);
+bool busca_pendente(void);
+void busca_fazer(void);            // na tarefa de atualizar.c
+
+// atualizar.c: programa novo pela internet, para as duas placas
+void atualizar_iniciar(void);
+void atualizar_ja(void);
+bool atualizar_pronta(void);       // só falta reiniciar
+void atualizar_reiniciar(void);
+void atualizar_diz(char *o, size_t n);
 
 // config_web.c
 void config_web_iniciar(void);

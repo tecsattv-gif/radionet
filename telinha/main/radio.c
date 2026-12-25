@@ -42,7 +42,11 @@ static volatile int s_codec = C_OUTRO;
 static int s_metaint, s_dir;                  // s_dir: sentido a seguir se a rádio não abrir (0 = fica)
 static i2s_chan_handle_t s_i2s;
 
-static bool pedido(void) { return s_passo || s_ir >= 0 || !s_tocar || s_lista; }
+static bool s_avulsa;                         // a tocar uma rádio da busca; s_idx fica na última da lista
+static volatile bool s_pedir_av;
+static char s_av_nome[LISTA_NOME], s_av_url[LISTA_URL];
+
+static bool pedido(void) { return s_passo || s_ir >= 0 || s_pedir_av || !s_tocar || s_lista; }
 
 static void por_estado(rest_t e)
 {
@@ -54,6 +58,7 @@ static void por_estado(rest_t e)
 static void por_musica(const char *m)
 {
     xSemaphoreTake(s_mx, portMAX_DELAY);
+    if (strcasestr(m, "now playing info")) m = "";   // texto de fábrica que a rádio não trocou
     para_utf8(m, s_st.musica, sizeof s_st.musica);
     xSemaphoreGive(s_mx);
 }
@@ -162,18 +167,29 @@ static esp_tls_t *abrir(void)
 static void escolher(int i)
 {
     char nome[LISTA_NOME] = "";
-    if (s_n > 0) {
-        i = ((i % s_n) + s_n) % s_n;
-        if (!lista_ler(i, nome, sizeof nome, s_url, sizeof s_url)) s_url[0] = 0;
-        s_idx = i;
+    static char url[LISTA_URL];
+    int n = s_n;
+    if (s_avulsa) {
+        i = s_idx;
+        xSemaphoreTake(s_mx, portMAX_DELAY);
+        strcpy(nome, s_av_nome);
+        strcpy(url, s_av_url);
+        xSemaphoreGive(s_mx);
+    } else if (n > 0) {
+        i = ((i % n) + n) % n;
+        if (!lista_ler(i, nome, sizeof nome, url, sizeof url)) url[0] = 0;
     } else {
-        s_idx = 0;
-        snprintf(s_url, sizeof s_url, URL_PADRAO);
+        i = 0;
+        snprintf(url, sizeof url, URL_PADRAO);
         snprintf(nome, sizeof nome, "Studio Souto Sertanejo Raiz");
     }
     xSemaphoreTake(s_mx, portMAX_DELAY);
-    s_st.idx = s_idx;
-    s_st.n = s_n;
+    strcpy(s_url, url);
+    s_idx = i;
+    s_st.idx = s_avulsa ? -1 : i;
+    s_st.n = n;
+    s_st.avulsa = s_avulsa;
+    s_st.minha = !s_avulsa && n && i >= lista_do_app();
     s_st.musica[0] = s_st.formato[0] = 0;
     s_st.hz = s_st.canais = s_st.kbps = 0;
     s_st.est = R_LIGAR;
@@ -192,7 +208,7 @@ static void trocar(int i)
 {
     escolher(i);
     largar_som();
-    num_gravar("atual", s_idx);
+    if (!s_avulsa) num_gravar("atual", s_idx);
 }
 
 static void atualizar_lista(void)
@@ -206,7 +222,8 @@ static void atualizar_lista(void)
     bool tinha = s_n > 0;
     s_n = lista_total();
     int novo = 0;
-    if (tinha) {
+    if (s_avulsa) novo = s_idx < s_n ? s_idx : 0;
+    else if (tinha) {
         novo = s_idx < s_n ? s_idx : 0;
         for (int i = 0; i < s_n; i++) if (lista_ler(i, NULL, 0, u, sizeof u) && !strcmp(u, ant)) { novo = i; break; }
     }
@@ -225,6 +242,8 @@ static void tarefa_rede(void *x)
     while (true) {
         int ir = s_ir, p = atomic_exchange(&s_passo, 0);
         s_ir = -1;
+        if (ir >= 0 || p) s_avulsa = false;
+        if (s_pedir_av) { s_pedir_av = false; s_avulsa = true; s_dir = 0; saltos = falhas = 0; trocar(0); continue; }
         if (ir >= 0) { s_dir = 0; saltos = falhas = 0; trocar(ir); }
         else if (p) { s_dir = p > 0 ? 1 : -1; saltos = falhas = 0; trocar(s_idx + p); }
         if (!s_tocar) {
@@ -464,6 +483,49 @@ void radio_estado(radio_t *o)
 }
 void radio_mudar(int passo) { s_tocar = true; s_passo += passo; }
 void radio_ir(int i) { s_tocar = true; s_ir = i; }
+void radio_avulsa(const char *nome, const char *url)
+{
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    snprintf(s_av_nome, sizeof s_av_nome, "%s", nome);
+    snprintf(s_av_url, sizeof s_av_url, "%s", url);
+    xSemaphoreGive(s_mx);
+    s_tocar = true;
+    s_pedir_av = true;
+}
+bool radio_guardar(void)   // continua a tocar, sem voltar a ligar
+{
+    if (!s_avulsa || s_pedir_av) return false;
+    int i = lista_juntar(s_av_nome, s_av_url);
+    if (i < 0) return false;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    s_n = s_st.n = lista_total();
+    s_idx = s_st.idx = i;
+    s_avulsa = s_st.avulsa = false;
+    s_st.minha = i >= lista_do_app();
+    s_st.versao_lista++;
+    xSemaphoreGive(s_mx);
+    num_gravar("atual", i);
+    return true;
+}
+void radio_tirar(void)     // sai da lista mas continua a tocar, como achada: dá para voltar atrás
+{
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    int i = s_idx;
+    bool pode = !s_avulsa && s_st.minha && !pedido();
+    if (pode) { strcpy(s_av_nome, s_st.nome); strcpy(s_av_url, s_url); }
+    xSemaphoreGive(s_mx);
+    if (!pode || !lista_tirar(i)) return;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    s_n = s_st.n = lista_total();
+    s_idx = i > 0 ? i - 1 : 0;
+    s_avulsa = s_st.avulsa = true;
+    s_st.minha = false;
+    s_st.idx = -1;
+    s_st.versao_lista++;
+    i = s_idx;
+    xSemaphoreGive(s_mx);
+    num_gravar("atual", i);
+}
 void radio_tocar(bool sim) { s_tocar = sim; }
 bool radio_a_tocar(void) { return s_tocar; }
 void radio_atualizar_lista(void) { s_lista = true; }

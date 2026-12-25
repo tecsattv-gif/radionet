@@ -8,6 +8,7 @@
 #include "driver/uart.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -19,7 +20,10 @@ static volatile int64_t s_viu;
 static volatile fio_estado_t s_est;
 static volatile bool s_so_falante;
 static volatile int s_gnd;             // fio encostado ao GND (17 ou 18), só enquanto procura
-static char s_nome[40];
+static char s_nome[40], s_versao[12];
+static volatile uint32_t s_fpos;       // atualização da plaquinha: até onde ela recebeu
+static volatile int s_fsit;
+static volatile uint32_t s_fconta;
 static uint16_t s_num = 1;
 static uint32_t s_esperas;
 static EXT_RAM_BSS_ATTR fio_t s_f;
@@ -28,6 +32,7 @@ bool lig_ha(void) { return s_viu && esp_timer_get_time() - s_viu < 500000; }
 bool lig_ativa(void) { return lig_ha() && (s_est.flags & 3) == 3 && !s_so_falante; }
 bool lig_bluetooth(void) { return lig_ha() && (s_est.flags & 1); }
 const char *lig_nome(void) { return s_nome; }
+const char *lig_versao(void) { return lig_ha() ? s_versao : ""; }
 int lig_gnd(void) { return s_gnd; }
 void lig_so_falante(bool sim) { s_so_falante = sim; }
 
@@ -52,6 +57,50 @@ bool lig_bloco(const int16_t *pcm)
     ult = esp_timer_get_time();
     uart_write_bytes(PORTA, o, fio_montar(o, FIO_SOM, n, 2, pcm, FIO_BLOCO));
     return true;
+}
+
+static bool esperar_feito(uint32_t antes, int ms)
+{
+    for (int k = 0; k < ms && s_fconta == antes; k += 5) vTaskDelay(pdMS_TO_TICKS(5));
+    return s_fconta != antes;
+}
+
+// parte a parte, com resposta a cada uma. Vai devagar para o som não parar: a plaquinha apaga e grava a flash pelo meio
+bool lig_atualizar(const uint8_t *d, uint32_t n, volatile int *pct)
+{
+    static uint8_t o[FIO_MAX + 7];
+    int falhas = 0;
+    bool comecou = false;
+    s_fsit = 0;
+    for (uint32_t pos = 0;;) {
+        uint32_t c = s_fconta;
+        if (!lig_ha() && ++falhas > 20) return false;
+        if (!comecou) uart_write_bytes(PORTA, o, fio_montar(o, FIO_NOVO, &n, 4, NULL, 0));
+        else {
+            uint32_t q = n - pos > FIO_PARTE_N ? FIO_PARTE_N : n - pos;   // q = 0: já foi tudo, a plaquinha está a conferir
+            uart_write_bytes(PORTA, o, fio_montar(o, FIO_PARTE, &pos, 4, d + pos, q));
+        }
+        if (!esperar_feito(c, 1500)) { if (++falhas > 20) return false; continue; }
+        if (s_fsit == 2) return false;
+        if (s_fsit == 1 && comecou) return true;
+        if (!comecou) { if (s_fpos) { if (++falhas > 20) return false; continue; } comecou = true; pos = 0; }
+        else {
+            if (s_fpos > n) return false;
+            if (s_fpos != pos) falhas = 0;
+            else if (pos < n && ++falhas > 20) return false;
+            if (pos == n && ++falhas > 100) return false;
+            pos = s_fpos;
+        }
+        *pct = (uint64_t)pos * 100 / n;
+        vTaskDelay(pdMS_TO_TICKS(pos == n ? 300 : 50));
+    }
+}
+
+void lig_reiniciar(void)
+{
+    uint8_t o[16], z = 1;
+    uart_write_bytes(PORTA, o, fio_montar(o, FIO_REINICIAR, &z, 1, NULL, 0));
+    uart_wait_tx_done(PORTA, pdMS_TO_TICKS(200));
 }
 
 static void textos(void)
@@ -117,6 +166,15 @@ static void tarefa(void *x)
                     if (p) radio_mudar(p);
                 }
                 prox = e.prox; ant = e.ant; sei = true;
+            } else if (s_f.tipo == FIO_FEITO && s_f.tam == 5) {
+                uint32_t v;
+                memcpy(&v, s_f.d, 4);
+                s_fpos = v;
+                s_fsit = s_f.d[4];
+                s_fconta++;
+            } else if (s_f.tipo == FIO_VERSAO && s_f.tam) {
+                s_f.d[s_f.tam - 1] = 0;
+                snprintf(s_versao, sizeof s_versao, "%s", (char *)s_f.d);
             } else if (s_f.tipo == FIO_NOME && s_f.tam) {
                 s_f.d[s_f.tam - 1] = 0;
                 snprintf(s_nome, sizeof s_nome, "%s", (char *)s_f.d);
@@ -126,6 +184,7 @@ static void tarefa(void *x)
             if (a - s_viu > 2000000) {
                 ESP_LOGW(TAG, "a plaquinha deixou de responder");
                 ligada = sei = false;
+                s_versao[0] = 0;
                 escutar(i);
                 mudou = a;
                 baixo[0] = baixo[1] = 0;
@@ -139,8 +198,15 @@ static void tarefa(void *x)
     }
 }
 
+static void calar(void)   // antes de reiniciar: nada pendente nos fios quando o programa voltar a arrancar
+{
+    uart_disable_tx_intr(PORTA);
+    uart_disable_rx_intr(PORTA);
+}
+
 void lig_iniciar(void)
 {
+    esp_register_shutdown_handler(calar);
     s_so_falante = num_ler("saida", 0);
     xTaskCreatePinnedToCore(tarefa, "fios", 4096, NULL, 8, NULL, 0);
 }

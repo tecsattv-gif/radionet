@@ -1,4 +1,6 @@
 # as definicoes (nvs) ficam depois dos programas: gravar o arquivo completo em 0x0 nao as apaga
+otadata,  data, ota,     0xd000,   0x2000
 phy_init, data, phy,     0xf000,   0x1000
-factory,  app,  factory, 0x10000,  0x5f0000
+ota_0,    app,  ota_0,   0x10000,  0x5f0000
 nvs,      data, nvs,     0x800000, 0x20000
+ota_1,    app,  ota_1,   0x820000, 0x5f0000

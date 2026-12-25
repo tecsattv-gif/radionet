@@ -60,29 +60,80 @@ bool lista_guardar_codigo(const char *c)
     return true;
 }
 
-int lista_total(void)
+static int quantas(const char *esp)
 {
     nvs_handle_t h;
     uint8_t n = 0;
-    if (nvs_open("lista", NVS_READONLY, &h) != ESP_OK) return 0;
+    if (nvs_open(esp, NVS_READONLY, &h) != ESP_OK) return 0;
     nvs_get_u8(h, "n", &n);
     nvs_close(h);
     return n;
 }
 
+// primeiro as do app ("lista"); depois as guardadas pela busca na telinha ("minhas")
+int lista_do_app(void) { return quantas("lista"); }
+int lista_total(void) { return quantas("lista") + quantas("minhas"); }
+
+int lista_juntar(const char *nome, const char *url)
+{
+    char u[LISTA_URL], k[12];
+    int t = lista_total(), a = lista_do_app();
+    for (int i = 0; i < t; i++) if (lista_ler(i, NULL, 0, u, sizeof u) && !strcmp(u, url)) return i;   // já cá está
+    int g = t - a;
+    if (g >= MINHAS_MAX) return -1;
+    nvs_handle_t h;
+    if (nvs_open("minhas", NVS_READWRITE, &h) != ESP_OK) return -1;
+    snprintf(k, sizeof k, "u%d", g);
+    bool ok = nvs_set_str(h, k, url) == ESP_OK;
+    snprintf(k, sizeof k, "t%d", g);
+    ok = ok && nvs_set_str(h, k, nome) == ESP_OK && nvs_set_u8(h, "n", g + 1) == ESP_OK && nvs_commit(h) == ESP_OK;
+    nvs_close(h);
+    return ok ? t : -1;
+}
+
+bool lista_tirar(int i)
+{
+    char u[LISTA_URL], nm[LISTA_NOME], k[12];
+    int a = lista_do_app(), t = lista_total();
+    if (i < a || i >= t) return false;
+    nvs_handle_t h;
+    for (int j = i; j + 1 < t; j++) {   // as seguintes descem um lugar
+        if (!lista_ler(j + 1, nm, sizeof nm, u, sizeof u) || nvs_open("minhas", NVS_READWRITE, &h) != ESP_OK) return false;
+        snprintf(k, sizeof k, "u%d", j - a);
+        nvs_set_str(h, k, u);
+        snprintf(k, sizeof k, "t%d", j - a);
+        nvs_set_str(h, k, nm);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    if (nvs_open("minhas", NVS_READWRITE, &h) != ESP_OK) return false;
+    int g = t - a - 1;
+    nvs_set_u8(h, "n", g);
+    snprintf(k, sizeof k, "u%d", g);
+    nvs_erase_key(h, k);
+    snprintf(k, sizeof k, "t%d", g);
+    nvs_erase_key(h, k);
+    bool ok = nvs_commit(h) == ESP_OK;
+    nvs_close(h);
+    return ok;
+}
+
 bool lista_ler(int i, char *nome, size_t nmax, char *url, size_t umax)
 {
+    int a = quantas("lista"), nr = i;
+    const char *esp = "lista";
+    if (i >= a) { i -= a; esp = "minhas"; }
     nvs_handle_t h;
     char k[12];
     bool ok = false;
-    if (nvs_open("lista", NVS_READONLY, &h) != ESP_OK) return false;
+    if (nvs_open(esp, NVS_READONLY, &h) != ESP_OK) return false;
     snprintf(k, sizeof k, "u%d", i);
     size_t n = umax;
     if (nvs_get_str(h, k, url, &n) == ESP_OK) {
         ok = true;
         snprintf(k, sizeof k, "t%d", i);
         n = nmax;
-        if (!nome || nvs_get_str(h, k, nome, &n) != ESP_OK) { if (nome) snprintf(nome, nmax, "Rádio %d", i + 1); }
+        if (!nome || nvs_get_str(h, k, nome, &n) != ESP_OK) { if (nome) snprintf(nome, nmax, "Rádio %d", nr + 1); }
     }
     nvs_close(h);
     return ok;
@@ -120,7 +171,7 @@ int lista_baixar(void)
     } else ESP_LOGW(TAG, "não consegui ligar ao Firebase");
     esp_http_client_cleanup(h);
 
-    if (r > 0 && r == lista_total()) {   // igual à guardada: não gasta a memória flash
+    if (r > 0 && r == lista_do_app()) {   // igual à guardada: não gasta a memória flash
         char nm[LISTA_NOME], *ur = malloc(LISTA_URL);
         bool igual = ur != NULL;
         for (int i = 0; i < r && igual; i++)
