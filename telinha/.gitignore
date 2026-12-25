@@ -1,0 +1,7 @@
+build/
+sdkconfig
+sdkconfig.old
+components/lvgl/
+components/esp_audio_codec/
+managed_components/
+*.bin

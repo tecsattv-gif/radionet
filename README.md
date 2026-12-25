@@ -1,5 +1,7 @@
 # Web rádio por Bluetooth no rádio do caminhão
 
+**Versão com tela:** a pasta [`telinha`](telinha/README.md) tem outro programa, para a tela de 3,5" JC3248W535C (ESP32-S3), que toca no alto-falante.
+
 Programa só para a **ESP32-WROOM-32D**. Baixa uma web rádio pelo hotspot do celular e manda o som por Bluetooth (A2DP) ao rádio do caminhão, como se fosse um telefone.
 
 Repositório próprio desde a 0.2.7: o código estava na pasta `radio-bt` do repositório GuardBox (ramo `trabalho/radio-bt`) e veio para aqui com todo o histórico. Não faz parte das versões do GuardBox.
