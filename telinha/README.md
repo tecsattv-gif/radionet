@@ -17,11 +17,12 @@ Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flas
 - **Alto-falante:** conector de 2 pinos do lado do conector de 8 pinos, o mais perto do USB. O outro conector de 2 pinos, ao lado do furinho, é da **bateria**: não ligar lá o alto-falante.
 - **Pinos:** tela CS 45, CLK 47, D0-D3 21/48/40/39, TE 38, luz 1; toque SDA 4, SCL 8; som BCLK 42, LRCLK 2, DATA 41; BOOT 0.
 - **Compilar:** ESP-IDF 5.5.4, `idf.py build` nesta pasta (sem acesso ao registo de componentes: copiar `lvgl` 8.3.11 e `esp_audio_codec` 2.7.0 para `components/` e usar `IDF_COMPONENT_MANAGER=0`), depois `esptool merge-bin -o radionet-telinha.bin @flash_args` em `build`. `fontes.sh` refaz as letras.
+- **Se o toque ficar preso** (só a barra de brilho mexe, os botões não respondem): tirar a telinha da energia 10 s e ligar sem encostar na tela. Reiniciar pode não bastar, porque o sensor continua alimentado.
 - **Tela e toque:** `components/placa` vem do exemplo do fabricante (Espressif, Apache-2.0), pelo repositório NorthernMan54/JC3248W535EN.
 
-**0.7.0:** abertura animada. Testada no PC em pé e deitada, com e sem lista, e o arranque em simulação. Por confirmar na placa.
+**0.7.0:** abertura animada. Testada no PC em pé e deitada, com e sem lista, e o arranque em simulação. Confirmado na placa: a atualização pelo Wi-Fi e a abertura ao ligar.
 
-**0.6.4:** corrige a telinha que não ligava ao Wi-Fi com o hotspot ao lado (`[2]`, `[4]`, `[205]`; na consola `wifi:m f auth`, "m f" = sem memória). A tela e o índice da lista de rádios ocupavam quase toda a memória interna: na placa sobravam 8 kB e o Wi-Fi não conseguia enviar. Agora as peças da tela (LVGL) e o índice das definições ficam na PSRAM e o envio da imagem usa metade. Em simulação, com 65 rádios e a tela deitada, a memória livre antes de ligar o Wi-Fi passou de 94 para 180 kB. A mensagem de falha mostra o sinal, o canal e a memória livre. Confirmado na placa: liga ao hotspot, acerta a hora e toca (MP3 128 kbps, tela deitada), sem a plaquinha. Por confirmar com a plaquinha ligada ao Pioneer.
+**0.6.4:** corrige a telinha que não ligava ao Wi-Fi com o hotspot ao lado (`[2]`, `[4]`, `[205]`; na consola `wifi:m f auth`, "m f" = sem memória). A tela e o índice da lista de rádios ocupavam quase toda a memória interna: na placa sobravam 8 kB e o Wi-Fi não conseguia enviar. Agora as peças da tela (LVGL) e o índice das definições ficam na PSRAM e o envio da imagem usa metade. Em simulação, com 65 rádios e a tela deitada, a memória livre antes de ligar o Wi-Fi passou de 94 para 180 kB. A mensagem de falha mostra o sinal, o canal e a memória livre. Confirmado na placa: liga ao hotspot, acerta a hora e toca (MP3 128 kbps, tela deitada), sem a plaquinha. Com a plaquinha, o Wi-Fi e o Pioneer ficam ligados ao mesmo tempo; falta confirmar o som sem cortes.
 
 **0.6.3:** (só teste, não publicada) mostrava o sinal e experimentava várias forças de transmissão; não era essa a causa.
 
