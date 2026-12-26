@@ -20,6 +20,13 @@ void form_campo(const char *corpo, const char *nome, char *out, size_t max);
 bool nome_de_radio(const char *nome);   // rádios que esperam que o telefone os procure (Pioneer)
 size_t json_txt(const char *in, char *out, size_t max);
 
+// Tira de um texto JSON [{..},{..}] o elemento i, sem mexer numa letra do resto. Devolve false se não o encontra.
+bool json_sem(const char *in, int i, char *out);   // out: do tamanho de in
+
+// Quem pôs a rádio: esta telinha marca as suas com "tel-XXXXXXXX-". Antes da 0.9.0 o id era "tel" + 16 letras,
+// e só havia uma telinha: também contam como desta.
+bool id_meu(const char *id, uint32_t placa);
+
 // link de som dentro de uma lista .pls / .m3u (não serve para HLS .m3u8)
 bool lista_link(const char *corpo, char *out, size_t max);
 // endereço que a telinha consegue tocar (http ou https); HLS (.m3u8) não dá
@@ -37,7 +44,7 @@ typedef struct {
     bool em_txt, e_chave, espera_chave, cheio;
     char chave[12], val[400];
     size_t nv;
-    char nome[48], url[400];
+    char nome[48], url[400], id[48];   // id da rádio que vai ser entregue
     radio_cb cb;
     void *ctx;
 } lparse_t;

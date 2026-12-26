@@ -4,6 +4,7 @@
 //  - lê-se o documento inteiro e só se acrescenta no fim: o texto que lá estava não muda (logos, géneros, rádios HLS);
 //  - antes de escrever fica uma cópia em listas/{código}COPIA (no app: "Tenho um código", com COPIA no fim);
 //  - só escreve se ninguém mexeu na lista entretanto (currentDocument.updateTime);
+//  - só se apaga o que esta telinha lá pôs (id "tel-XXXXXXXX-..."), ou qualquer uma se o utilizador é o dono da lista;
 //  - a hora da lista sobe só 1 ms: se um telefone tiver mudanças por enviar, ganha ele, e a telinha torna a mandar a dela.
 #include "comum.h"
 #include "util.h"
@@ -14,6 +15,8 @@
 #include "cJSON.h"
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
+#include "esp_mac.h"
+#include "mbedtls/sha256.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_random.h"
@@ -45,6 +48,10 @@ bool nuvem_diz(char *o, size_t n)
 {
     char c[24];
     int k = lista_total() - lista_do_app();
+    if (!k && apagar_total()) {
+        snprintf(o, n, apagar_total() == 1 ? "1 rádio por apagar no telefone" : "%d rádios por apagar no telefone", apagar_total());
+        return true;
+    }
     if (!k) return false;
     lista_codigo(c, sizeof c);
     if (!c[0]) return false;
@@ -117,14 +124,33 @@ static const char *campo(const cJSON *doc, const char *nome, const char *tipo)
     return cJSON_IsString(f) ? f->valuestring : NULL;
 }
 
-static bool na_nuvem(const char *url)
+uint32_t placa_id(void)
+{
+    static uint32_t id;
+    if (!id) {
+        uint8_t m[6] = {0};
+        char t[13];
+        esp_read_mac(m, ESP_MAC_WIFI_STA);
+        snprintf(t, sizeof t, "%02x%02x%02x%02x%02x%02x", m[0], m[1], m[2], m[3], m[4], m[5]);
+        id = lista_resumo(t) | 1;
+    }
+    return id;
+}
+
+static bool do_id_meu(const cJSON *o)
+{
+    const cJSON *i = cJSON_GetObjectItemCaseSensitive(o, "id");
+    return cJSON_IsString(i) && id_meu(i->valuestring, placa_id());
+}
+
+static int na_nuvem(const char *url)   // 0 não está, 1 está e é de outro, 2 está e é desta telinha
 {
     const cJSON *o;
     cJSON_ArrayForEach(o, s_lista) {
         const cJSON *u = cJSON_GetObjectItemCaseSensitive(o, "url");
-        if (cJSON_IsString(u) && !strcmp(u->valuestring, url)) return true;
+        if (cJSON_IsString(u) && !strcmp(u->valuestring, url)) return do_id_meu(o) ? 2 : 1;
     }
-    return false;
+    return 0;
 }
 
 // {"fields":{"dados":{"stringValue":"..."},"atualizado":{"integerValue":"..."}}}
@@ -149,7 +175,7 @@ typedef enum { N_BEM, N_NADA, N_REPETE, N_MAL, N_CHEIA } fim_t;
 
 static bool juntar(cJSON *mais, const char *nm, const char *u)
 {
-    char n8[LISTA_NOME * 2], id[24];
+    char n8[LISTA_NOME * 2], id[32];
     static char u8[LISTA_URL * 2];
     const cJSON *j;
     cJSON_ArrayForEach(j, mais) if (!strcmp(cJSON_GetObjectItem(j, "url")->valuestring, u)) return true;
@@ -157,15 +183,113 @@ static bool juntar(cJSON *mais, const char *nm, const char *u)
     para_utf8(u, u8, sizeof u8);
     if (strcmp(u, u8)) return true;
     cJSON *o = cJSON_CreateObject();
-    snprintf(id, sizeof id, "tel%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+    snprintf(id, sizeof id, "tel-%08lx-%08lx", (unsigned long)placa_id(), (unsigned long)esp_random());
     return cJSON_AddStringToObject(o, "id", id) && cJSON_AddStringToObject(o, "name", n8) && cJSON_AddStringToObject(o, "url", u) && cJSON_AddItemToArray(mais, o);
+}
+
+// Escreve a lista nova: primeiro a cópia da que lá está; depois a nova, se ninguém mexeu entretanto.
+static fim_t mandar(const char *cod, const char *dados, const char *novo, int64_t at, const char *ut)
+{
+    static char url[520];
+    char *r = NULL;
+    size_t tam;
+    char *c = corpo(dados, at, &tam);
+    if (!c) return N_MAL;
+    snprintf(url, sizeof url, FB_LISTAS "%sCOPIA?key=" FB_CHAVE, cod);
+    int st = pedir(url, c, tam, &r);
+    free(r);
+    free(c);
+    if (st != 200) { ESP_LOGW(TAG, "guardar a cópia: resposta %d; não mexo na lista", st); return N_MAL; }
+    c = corpo(novo, at + 1, &tam);
+    if (!c) return N_MAL;
+    char q[130];
+    size_t w = 0;
+    for (const char *p = ut; *p && w < sizeof q - 4; p++) w += snprintf(q + w, sizeof q - w, *p == ':' ? "%%3A" : *p == '+' ? "%%2B" : "%c", *p);
+    snprintf(url, sizeof url, FB_LISTAS "%s?key=" FB_CHAVE "&updateMask.fieldPaths=dados&updateMask.fieldPaths=atualizado&currentDocument.updateTime=%s", cod, q);
+    st = pedir(url, c, tam, &r);
+    free(c);
+    if (st != 200) {   // 400 ou 409: alguém mexeu na lista entretanto; -1: não se sabe se chegou, e a próxima leitura diz
+        ESP_LOGW(TAG, "mandar a lista: resposta %d", st);
+        free(r);
+        return st == 400 || st == 409 || st == 412 || st == -1 ? N_REPETE : N_MAL;
+    }
+    cJSON *res = cJSON_Parse(r);
+    const char *ficou = campo(res, "dados", "stringValue");
+    ESP_LOGI(TAG, "lista escrita%s", ficou && !strcmp(ficou, novo) ? " e conferida" : "; A RESPOSTA É DIFERENTE");
+    cJSON_Delete(res);
+    free(r);
+    return N_BEM;
+}
+
+// Apaga na lista do app as que se tiraram aqui.
+static fim_t apagar(const char *cod)
+{
+    static char url[520];
+    uint32_t v[LISTA_MAX];
+    int nv = apagar_copia(v), k = 0;
+    char *r = NULL, *novo = NULL;
+    cJSON *doc = NULL, *lista = NULL, *nova = NULL;
+    fim_t f = N_MAL;
+
+    env_t *env = heap_caps_calloc(ENV_MAX, sizeof *env, MALLOC_CAP_SPIRAM);   // senão voltava a ser enviada
+    if (!env) return f;
+    int ne = ler_env(env), fica = 0;
+    for (int i = 0; i < ne; i++) {
+        bool sai = false;
+        for (int j = 0; j < nv; j++) if (v[j] == lista_resumo(env[i].url)) sai = true;
+        if (!sai) env[fica++] = env[i];
+    }
+    if (fica != ne) gravar_env(env, fica);
+    free(env);
+
+    snprintf(url, sizeof url, FB_LISTAS "%s?key=" FB_CHAVE, cod);
+    int st = pedir(url, NULL, 0, &r);
+    if (st != 200) { ESP_LOGW(TAG, "apagar: ler a lista: resposta %d", st); goto fim; }
+    doc = cJSON_Parse(r);
+    const char *dados = campo(doc, "dados", "stringValue"), *sat = campo(doc, "atualizado", "integerValue");
+    const cJSON *ut = cJSON_GetObjectItemCaseSensitive(doc, "updateTime");
+    int64_t at = sat ? atoll(sat) : 0;
+    if (!dados || at <= 0 || !cJSON_IsString(ut) || strlen(ut->valuestring) > 40) goto fim;
+    lista = cJSON_Parse(dados);
+    if (!cJSON_IsArray(lista)) goto fim;
+    novo = mem(strlen(dados) + 1);
+    if (!novo) goto fim;
+    strcpy(novo, dados);
+    int tinha = cJSON_GetArraySize(lista);
+    for (int i = tinha - 1; i >= 0; i--) {   // do fim para o princípio: os números das outras não mudam
+        const cJSON *o = cJSON_GetArrayItem(lista, i), *u = cJSON_GetObjectItemCaseSensitive(o, "url");
+        if (!cJSON_IsString(u)) continue;
+        uint32_t h = lista_resumo(u->valuestring);
+        bool sai = false;
+        for (int j = 0; j < nv; j++) if (v[j] == h) sai = true;
+        if (!sai) continue;
+        if (!lista_dono() && !do_id_meu(o)) { ESP_LOGW(TAG, "é de outra pessoa, não apago: %s", u->valuestring); continue; }
+        if (!json_sem(novo, i, novo)) goto fim;
+        cJSON_DeleteItemFromArray(lista, i);
+        k++;
+    }
+    if (!k) { apagar_feitas(v, nv); f = N_NADA; goto fim; }
+    nova = cJSON_Parse(novo);                // o resto tem de estar igual, letra por letra
+    if (!cJSON_IsArray(nova) || cJSON_GetArraySize(nova) != tinha - k || !cJSON_Compare(nova, lista, true)) {
+        ESP_LOGE(TAG, "a lista sem elas não bate certo: não mexo");
+        goto fim;
+    }
+    f = mandar(cod, dados, novo, at, ut->valuestring);
+    if (f == N_BEM) { ESP_LOGI(TAG, "apagadas %d rádios: a lista tinha %d", k, tinha); apagar_feitas(v, nv); }
+fim:
+    cJSON_Delete(doc);
+    cJSON_Delete(lista);
+    cJSON_Delete(nova);
+    free(novo);
+    free(r);
+    return f;
 }
 
 static fim_t enviar(const char *cod)
 {
     static char url[520];
-    char *r = NULL, *novo = NULL, *c = NULL;
-    cJSON *doc = NULL, *lista = NULL, *mais = NULL, *res = NULL;
+    char *r = NULL, *novo = NULL;
+    cJSON *doc = NULL, *lista = NULL, *mais = NULL;
     env_t *env = heap_caps_calloc(ENV_MAX, sizeof *env, MALLOC_CAP_SPIRAM);
     fim_t f = N_MAL;
     if (!env) return f;
@@ -223,39 +347,11 @@ static fim_t enviar(const char *cod)
     if (cJSON_GetArraySize(lista) != tinha + k) { ESP_LOGE(TAG, "a lista nova não bate certo: não mexo"); goto fim; }
     s_lista = lista;
 
-    // 1.º a cópia
-    size_t tam;
-    c = corpo(dados, at, &tam);
-    if (!c) goto fim;
-    snprintf(url, sizeof url, FB_LISTAS "%sCOPIA?key=" FB_CHAVE, cod);
-    st = pedir(url, c, tam, &r);
-    free(r);
-    r = NULL;
-    free(c);
-    c = NULL;
-    if (st != 200) { ESP_LOGW(TAG, "guardar a cópia: resposta %d; não mexo na lista", st); goto fim; }
-
-    // 2.º a lista, se ninguém lhe mexeu
-    c = corpo(novo, at + 1, &tam);
-    if (!c) goto fim;
-    char q[130];
-    size_t w = 0;
-    for (const char *p = ut->valuestring; *p && w < sizeof q - 4; p++) w += snprintf(q + w, sizeof q - w, *p == ':' ? "%%3A" : *p == '+' ? "%%2B" : "%c", *p);
-    snprintf(url, sizeof url, FB_LISTAS "%s?key=" FB_CHAVE "&updateMask.fieldPaths=dados&updateMask.fieldPaths=atualizado&currentDocument.updateTime=%s", cod, q);
-    cJSON_Delete(doc);
-    doc = NULL;
     time_t antes = time(NULL);
-    st = pedir(url, c, tam, &r);
-    free(c);
-    c = NULL;
-    if (st != 200) {   // 400 ou 409: alguém mexeu na lista entretanto; -1: não se sabe se chegou, e a próxima leitura diz
-        ESP_LOGW(TAG, "mandar a lista: resposta %d", st);
-        f = st == 400 || st == 409 || st == 412 || st == -1 ? N_REPETE : N_MAL;
-        goto fim;
-    }
-    res = cJSON_Parse(r);
-    const char *ficou = campo(res, "dados", "stringValue");
-    ESP_LOGI(TAG, "enviadas %d rádios: a lista tinha %d e ficou com %d%s", k, tinha, tinha + k, ficou && !strcmp(ficou, novo) ? ", conferida" : "; A RESPOSTA É DIFERENTE");
+    f = mandar(cod, dados, novo, at, ut->valuestring);
+    if (f != N_BEM) goto fim;
+    ESP_LOGI(TAG, "enviadas %d rádios: a lista tinha %d e ficou com %d", k, tinha, tinha + k);
+    f = N_MAL;
     if (antes > 1700000000) {
         const cJSON *o;
         cJSON_ArrayForEach(o, mais) {
@@ -278,12 +374,72 @@ fim:
     cJSON_Delete(doc);
     cJSON_Delete(lista);
     cJSON_Delete(mais);
-    cJSON_Delete(res);
     free(novo);
-    free(c);
     free(r);
     free(env);
     return f;
+}
+
+// ------------------------------------------------------------ o dono da lista
+// Quem criou o código tem uma chave, dada pelo app. Em listas/{código}DONO está o SHA-256 dela, não a chave.
+static char s_chave[28];
+static volatile int s_dono;    // ver dono_estado
+static uint32_t prova(const char *cod) { char t[60]; snprintf(t, sizeof t, "%s:%s", cod, s_chave); return lista_resumo(t) | 1; }
+
+void dono_iniciar(void)
+{
+    nvs_handle_t h;
+    size_t n = sizeof s_chave;
+    char cod[24];
+    if (nvs_open("dono", NVS_READONLY, &h) != ESP_OK) return;
+    if (nvs_get_str(h, "chave", s_chave, &n) != ESP_OK) s_chave[0] = 0;
+    nvs_close(h);
+    lista_codigo(cod, sizeof cod);
+    s_dono = !s_chave[0] || !cod[0] ? 0 : (uint32_t)num_ler("donook", 0) == prova(cod) ? 2 : 1;
+    lista_dono_por(s_dono == 2);
+}
+int dono_estado(void) { return s_dono; }
+
+bool chave_guardar(const char *c)
+{
+    char k[28];
+    size_t n = 0;
+    for (; *c && n < sizeof k - 1; c++) {
+        char x = *c;
+        if (x >= 'a' && x <= 'z') x -= 32;
+        if ((x >= 'A' && x <= 'Z') || (x >= '0' && x <= '9')) k[n++] = x;
+    }
+    k[n] = 0;
+    if (n && n < 8) return false;
+    nvs_handle_t h;
+    if (nvs_open("dono", NVS_READWRITE, &h) != ESP_OK) return false;
+    if (n) nvs_set_str(h, "chave", k); else nvs_erase_key(h, "chave");
+    bool ok = nvs_commit(h) == ESP_OK;
+    nvs_close(h);
+    return ok;
+}
+
+static void confirmar_dono(const char *cod)
+{
+    static char url[520];
+    char t[80], hex[65], *r = NULL;
+    uint8_t s[32];
+    snprintf(t, sizeof t, "radionet:%s:%s", cod, s_chave);
+    if (mbedtls_sha256((const uint8_t *)t, strlen(t), s, 0)) return;
+    for (int i = 0; i < 32; i++) sprintf(hex + i * 2, "%02x", s[i]);
+    snprintf(url, sizeof url, FB_LISTAS "%sDONO?key=" FB_CHAVE, cod);
+    int st = pedir(url, NULL, 0, &r);
+    cJSON *doc = st == 200 ? cJSON_Parse(r) : NULL;
+    const char *d = campo(doc, "dono", "stringValue");
+    if (d && !strcmp(d, hex)) {
+        s_dono = 2;
+        num_gravar("donook", (int)prova(cod));
+        lista_dono_por(true);
+        radio_lista_mudou();
+        ESP_LOGI(TAG, "chave do dono confirmada");
+    } else if (d || st == 404) s_dono = 3;   // sem resposta fica por confirmar
+    cJSON_Delete(doc);
+    free(r);
 }
 
 void nuvem_fazer(void)
@@ -294,6 +450,16 @@ void nuvem_fazer(void)
     lista_codigo(cod, sizeof cod);
     int antes = lista_total() - lista_do_app();
     if (!cod[0]) return;
+    if (s_dono == 1 || s_dono == 3) {
+        confirmar_dono(cod);
+        if (s_dono == 1) nuvem_pedir(NUVEM_REPETE_S);
+    }
+    if (apagar_total()) {
+        fim_t a = apagar(cod);
+        if (a == N_REPETE && ++seguidas < 5) { nuvem_pedir(15); return; }
+        if (a == N_MAL || a == N_REPETE) { seguidas = 0; nuvem_pedir(NUVEM_REPETE_S); return; }
+        seguidas = 0;
+    }
     if (!antes) {   // nada guardado: só interessa se há enviadas por confirmar
         env_t *v = heap_caps_calloc(ENV_MAX, sizeof *v, MALLOC_CAP_SPIRAM);
         int n = v ? ler_env(v) : 0;

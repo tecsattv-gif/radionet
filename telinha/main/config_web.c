@@ -24,9 +24,11 @@ static const char PAG[] =
 "<label style='font-weight:normal'><input type=checkbox name=a value=1 style='width:auto'> A rede não tem senha</label>"
 "<label for=c>Código da lista do app WebRádio</label><input id=c name=c maxlength=24 autocapitalize=characters autocomplete=off>"
 "<small>No app: Configurações &gt; Geral &gt; Sincronizar celulares. Sem código, toca só uma rádio de teste.</small>"
+"<label for=k>Chave do dono (opcional)</label><input id=k name=k maxlength=40 autocapitalize=characters autocomplete=off>"
+"<small id=kd>Só para quem criou a lista: no app, na mesma tela do código. Com ela pode apagar qualquer rádio aqui.</small>"
 "<button class=g>Guardar e ligar</button></form><script>"
 "const q=i=>document.getElementById(i);"
-"fetch('/dados').then(r=>r.json()).then(d=>{q('s').value=d.s;q('c').value=d.c});"
+"fetch('/dados').then(r=>r.json()).then(d=>{q('s').value=d.s;q('c').value=d.c;if(d.k)q('k').placeholder='Já há uma chave guardada'});"
 "q('b').onclick=()=>{q('b').disabled=1;q('m').textContent='Procurando...';fetch('/redes').then(r=>r.json()).then(v=>{q('l').textContent='';"
 "v.forEach(n=>{let b=document.createElement('button');b.type='button';b.className='r';b.textContent=n;b.onclick=()=>{q('s').value=n};q('l').append(b)});"
 "q('m').textContent=v.length?'Toque na sua rede.':'Não encontrei redes.'}).catch(()=>q('m').textContent='Não deu. Tente outra vez.').finally(()=>q('b').disabled=0)}"
@@ -44,7 +46,7 @@ static esp_err_t h_dados(httpd_req_t *r)
     char o[160], s[70], c[24];
     json_txt(g_cfg.ssid, s, sizeof s);
     lista_codigo(c, sizeof c);
-    snprintf(o, sizeof o, "{\"s\":\"%s\",\"c\":\"%s\"}", s, c);
+    snprintf(o, sizeof o, "{\"s\":\"%s\",\"c\":\"%s\",\"k\":%d}", s, c, dono_estado() != 0);
     httpd_resp_set_type(r, "application/json");
     return httpd_resp_sendstr(r, o);
 }
@@ -89,16 +91,21 @@ static esp_err_t h_guardar(httpd_req_t *r)
     }
     c[n] = 0;
     cfg_t g = g_cfg;
-    char senha[65], cod[40], aberta[4];
+    char senha[65], cod[40], aberta[4], chave[44], c1[24], c2[24];
     form_campo(c, "s", g.ssid, sizeof g.ssid);
     form_campo(c, "p", senha, sizeof senha);
     form_campo(c, "c", cod, sizeof cod);
     form_campo(c, "a", aberta, sizeof aberta);
+    form_campo(c, "k", chave, sizeof chave);
+    lista_codigo(c1, sizeof c1);
     httpd_resp_set_type(r, "text/html; charset=utf-8");
     if (!aberta[0] && !senha[0] && (strcmp(g.ssid, g_cfg.ssid) || !g_cfg.senha[0]))   // antes a senha apagava-se sem avisar
         return httpd_resp_sendstr(r, CAB "<h2>Falta a senha</h2><p>Escreva a senha do Wi-Fi, ou marque que a rede não tem senha.</p><a href=/>Voltar</a>");
     if (!g.ssid[0] || (senha[0] && strlen(senha) < 8) || !lista_guardar_codigo(cod))
         return httpd_resp_sendstr(r, CAB "<h2>Falta corrigir</h2><p>Confira o nome do Wi-Fi, a senha (8 letras ou mais) e o código do app (16 letras e números).</p><a href=/>Voltar</a>");
+    lista_codigo(c2, sizeof c2);
+    if (chave[0] ? !chave_guardar(chave) : strcmp(c1, c2) && !chave_guardar(""))   // a chave é de um código: muda com ele
+        return httpd_resp_sendstr(r, CAB "<h2>Falta corrigir</h2><p>Confira a chave do dono (8 letras ou mais), ou deixe-a vazia.</p><a href=/>Voltar</a>");
     if (aberta[0]) g.senha[0] = 0;
     else if (senha[0]) strcpy(g.senha, senha);
     g_cfg = g;

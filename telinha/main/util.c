@@ -252,6 +252,7 @@ static void lp_dentro(lparse_t *p, char c)
             p->val[p->nv] = 0;
             if (p->e_chave) copiar(p->chave, sizeof p->chave, p->cheio ? "" : p->val);
             else if (p->prof == 2 && !strcmp(p->chave, "name")) copiar(p->nome, sizeof p->nome, p->val);
+            else if (p->prof == 2 && !strcmp(p->chave, "id")) copiar(p->id, sizeof p->id, p->cheio ? "" : p->val);
             else if (p->prof == 2 && !strcmp(p->chave, "url")) copiar(p->url, sizeof p->url, p->cheio ? "" : p->val);
             return;
         }
@@ -272,7 +273,7 @@ static void lp_dentro(lparse_t *p, char c)
     case '{':
         p->prof++;
         p->espera_chave = true;
-        if (p->prof == 2) { p->nome[0] = p->url[0] = 0; }
+        if (p->prof == 2) { p->nome[0] = p->url[0] = p->id[0] = 0; }
         break;
     case '[': p->prof++; p->espera_chave = false; break;
     case ']': p->prof--; break;
@@ -404,4 +405,40 @@ codec_t farejar(const uint8_t *b, size_t n)
         }
     }
     return C_OUTRO;
+}
+
+// ------------------------------------------------------------ apagar da lista do app
+bool json_sem(const char *in, int alvo, char *out)
+{
+    int prof = 0, n = -1;
+    bool txt = false;
+    const char *a = NULL, *f = NULL;      // início e fim do elemento
+    const char *p = in;
+    for (; *p && !f; p++) {
+        if (txt) { if (*p == '\\' && p[1]) p++; else if (*p == '"') txt = false; continue; }
+        if (*p == '"') txt = true;
+        else if (*p == '[' || *p == '{') { if (prof == 1 && ++n == alvo) a = p; prof++; }
+        else if (*p == ']' || *p == '}') { prof--; if (prof == 1 && n == alvo) f = p + 1; else if (!prof) break; }
+    }
+    if (!a || !f) return false;
+    const char *d = f;
+    while (*d && strchr(" \r\n\t", *d)) d++;
+    if (*d == ',') f = d + 1;             // leva a vírgula de trás; se for o último, a da frente
+    else {
+        const char *e = a;
+        while (e > in && strchr(" \r\n\t", e[-1])) e--;
+        if (e > in && e[-1] == ',') a = e - 1;
+    }
+    memmove(out, in, a - in);
+    memmove(out + (a - in), f, strlen(f) + 1);
+    return true;
+}
+
+bool id_meu(const char *id, uint32_t placa)
+{
+    char m[16];
+    if (strncmp(id, "tel", 3)) return false;
+    if (id[3] != '-') return strlen(id) == 19 && strspn(id + 3, "0123456789abcdef") == 16;
+    snprintf(m, sizeof m, "tel-%08lx-", (unsigned long)placa);
+    return !strncmp(id, m, 13);
 }

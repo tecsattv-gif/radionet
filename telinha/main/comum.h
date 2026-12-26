@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSAO     "0.8.0"
+#define VERSAO     "0.9.0"
 #define URL_PADRAO "http://centova5.transmissaodigital.com:8110/"   // Studio Souto Sertanejo Raiz
 #define AP_NOME    "RadioNet-Tela"
 #define AP_SENHA   "radionet1"
@@ -32,13 +32,24 @@ bool hora_ler(int *h, int *m, int *dia_sem, int *dia, int *mes);   // false = ai
 #define FB_LISTAS "https://firestore.googleapis.com/v1/projects/webradio001-c911b/databases/(default)/documents/listas/"
 #endif
 void lista_iniciar(void);
-void lista_passar(bool (*ja)(const char *url));   // as guardadas que já estão na nuvem passam para as do app
+void lista_passar(int (*ja)(const char *url));   // as guardadas que já estão na nuvem passam para as do app
 int  lista_baixar(void);                 // número de rádios guardadas, ou -1 se não deu
 int  lista_total(void);                  // do app + guardadas na telinha
 int  lista_do_app(void);
 #define MINHAS_MAX 30
 int  lista_juntar(const char *nome, const char *url);   // devolve a posição, ou -1 se está cheia
-bool lista_tirar(int i);                 // só as guardadas na telinha
+bool lista_tirar(int i);                 // só se lista_minha(i); as que já estão no app saem de lá a seguir (nuvem.c)
+bool lista_minha(int i);                 // pode apagar-se aqui: foi posta por esta telinha, ou o utilizador é o dono da lista
+bool lista_so_aqui(int i);               // ainda não foi para o app
+uint32_t placa_id(void);
+// rádios tiradas aqui e ainda por apagar na lista do app
+int  apagar_total(void);
+bool apagar_tem(const char *url);
+int  apagar_copia(uint32_t v[LISTA_MAX]);      // resumos dos endereços
+void apagar_feitas(const uint32_t *v, int n);
+uint32_t lista_resumo(const char *url);
+void lista_dono_por(bool sim);           // o dono da lista (quem criou o código) apaga qualquer uma
+bool lista_dono(void);
 bool lista_ler(int i, char *nome, size_t nmax, char *url, size_t umax);
 // favoritas: guardadas pelo endereço, para não se perderem quando a lista muda de ordem
 #define FAV_MAX (LISTA_MAX + MINHAS_MAX)
@@ -61,7 +72,7 @@ typedef struct {
     char formato[8];               // "MP3", "AAC"
     int hz, canais, kbps, reserva; // reserva em %
     uint32_t cortes, quedas;
-    bool avulsa, minha;            // achada na busca e ainda por guardar; guardada na telinha
+    bool avulsa, minha;            // achada na busca e ainda por guardar; pode ser apagada aqui
     unsigned versao_lista;         // muda quando chega uma lista nova
 } radio_t;
 void radio_iniciar(void);
@@ -107,6 +118,9 @@ void busca_fazer(void);            // na tarefa de atualizar.c
 
 // nuvem.c: manda as rádios guardadas na telinha para a lista do app
 void nuvem_pedir(int daqui_s);
+bool chave_guardar(const char *c);       // chave do dono, dada pelo app; "" apaga
+void dono_iniciar(void);
+int  dono_estado(void);                  // 0 sem chave, 1 por confirmar, 2 é o dono, 3 chave errada
 bool nuvem_na_hora(void);
 void nuvem_fazer(void);            // na tarefa de atualizar.c
 int  nuvem_enviadas(void);         // quantas foram desde a última pergunta

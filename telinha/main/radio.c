@@ -183,13 +183,14 @@ static void escolher(int i)
         snprintf(url, sizeof url, URL_PADRAO);
         snprintf(nome, sizeof nome, "Studio Souto Sertanejo Raiz");
     }
+    bool minha = !s_avulsa && n && lista_minha(i);
     xSemaphoreTake(s_mx, portMAX_DELAY);
     strcpy(s_url, url);
     s_idx = i;
     s_st.idx = s_avulsa ? -1 : i;
     s_st.n = n;
     s_st.avulsa = s_avulsa;
-    s_st.minha = !s_avulsa && n && i >= lista_do_app();
+    s_st.minha = minha;
     s_st.musica[0] = s_st.formato[0] = 0;
     s_st.hz = s_st.canais = s_st.kbps = 0;
     s_st.est = R_LIGAR;
@@ -501,7 +502,7 @@ bool radio_guardar(void)   // continua a tocar, sem voltar a ligar
     s_n = s_st.n = lista_total();
     s_idx = s_st.idx = i;
     s_avulsa = s_st.avulsa = false;
-    s_st.minha = i >= lista_do_app();
+    s_st.minha = true;
     s_st.versao_lista++;
     xSemaphoreGive(s_mx);
     num_gravar("atual", i);
@@ -526,17 +527,18 @@ void radio_tirar(void)     // sai da lista mas continua a tocar, como achada: d�
     i = s_idx;
     xSemaphoreGive(s_mx);
     num_gravar("atual", i);
+    if (apagar_total()) nuvem_pedir(20);   // dá tempo a quem se enganou
 }
 void radio_lista_mudou(void)
 {
     static char u[LISTA_URL];
-    int t = lista_total(), a = lista_do_app(), novo = -1;
+    int t = lista_total(), novo = -1;
     xSemaphoreTake(s_mx, portMAX_DELAY);
     bool ver = !s_avulsa && !pedido();
     char *url = s_url;   // só a tarefa da rádio a muda, e com este cadeado
     if (ver) for (int i = 0; i < t && novo < 0; i++) if (lista_ler(i, NULL, 0, u, sizeof u) && !strcmp(u, url)) novo = i;
     s_n = s_st.n = t;
-    if (novo >= 0) { s_idx = s_st.idx = novo; s_st.minha = novo >= a; }
+    if (novo >= 0) { s_idx = s_st.idx = novo; s_st.minha = lista_minha(novo); }
     s_st.versao_lista++;
     xSemaphoreGive(s_mx);
     if (novo >= 0) num_gravar("atual", novo);

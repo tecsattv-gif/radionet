@@ -45,7 +45,7 @@ static lv_obj_t *b_guardar, *b_tirar, *l_prog, *cx_busca, *teclas, *l_txt, *l_pa
 static char b_txt[40];                 // o que se escreveu na busca
 static int i_pais, guardar_ant = -1;
 static unsigned v_busca = ~0u;
-static lv_obj_t *b_fav, *l_fav, *b_so;
+static lv_obj_t *b_fav, *l_fav, *b_so, *b_todas;
 static int fav_ant = -1, fav_idx = -2;  // estado do coração; rádio a que diz respeito
 static unsigned v_fav = ~0u;
 static bool e_fav;
@@ -223,8 +223,9 @@ static void c_tirar(lv_event_t *e)
     radio_estado(&r);
     if (!r.minha) return;
     strcpy(a_tirar, r.nome);
-    snprintf(t, sizeof t, "Tirar da lista: %s?", r.nome);
-    perguntar(t_tocar, t, "Tirar", c_tirar_sim);
+    bool aqui = lista_so_aqui(r.idx);
+    snprintf(t, sizeof t, aqui ? "Tirar da lista: %s?" : "Apagar: %s? Sai também da lista dos telefones.", r.nome);
+    perguntar(t_tocar, t, aqui ? "Tirar" : "Apagar", c_tirar_sim);
 }
 
 // ------------------------------------------------------------ barras do som
@@ -474,9 +475,12 @@ static void c_fav_linha(lv_event_t *e)   // muda só este coração, sem perder 
 
 static void por_so(void)
 {
-    bool s = fav_so();
-    lv_obj_set_style_bg_color(b_so, s ? COR : CARTAO, 0);
-    lv_obj_set_style_text_color(lv_obj_get_child(b_so, 0), s ? ESCURO : TEXTO, 0);
+    for (int k = 0; k < 2; k++) {   // o botão aceso diz o que se está a ver
+        lv_obj_t *b = k ? b_so : b_todas;
+        bool s = fav_so() == (k == 1);
+        lv_obj_set_style_bg_color(b, s ? COR : CARTAO, 0);
+        lv_obj_set_style_text_color(lv_obj_get_child(b, 0), s ? ESCURO : TEXTO, 0);
+    }
 }
 
 static void pintar(int i, bool sim)
@@ -543,6 +547,7 @@ static void c_lista(lv_event_t *e)
 }
 static void c_so(lv_event_t *e)   // todas ou só as favoritas
 {
+    if (fav_so() == (lv_event_get_target(e) == b_so)) return;
     fav_so_por(!fav_so());
     por_so();
     v_fav = fav_versao();
@@ -778,7 +783,9 @@ static void atualizar(lv_timer_t *x)
     if (lig_ha()) z += snprintf(t + z, sizeof t - z, " / %s", lig_versao()[0] ? lig_versao() : "antigo");
     char q[48];
     if (!atualizar_diz(q, sizeof q)) { char w[48]; if (nuvem_diz(w, sizeof w)) strcpy(q, w); }
-    if (q[0]) snprintf(t + z, sizeof t - z, "\n%s", q);
+    if (q[0]) z += snprintf(t + z, sizeof t - z, "\n%s", q);
+    int dn = dono_estado();
+    if (dn > 1 && z < sizeof t) snprintf(t + z, sizeof t - z, "\n%s", dn == 2 ? "Dono da lista" : "Chave do dono errada");
     por(l_prog, atualizar_pronta() ? "Reiniciar" : LV_SYMBOL_REFRESH "  Programa");
     por(l_def, t);
     int g = lig_gnd();   // ajuda para descobrir os fios sem multímetro
@@ -849,9 +856,10 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
 
     // LISTA
     t_lista = tela();
-    botao(t_lista, 8, 4, 120, 46, &rn_20, LV_SYMBOL_LEFT " Voltar", false, c_voltar);
-    botao(t_lista, D(136, 296), 4, 176, 46, &rn_20, LUPA " Buscar na net", true, c_busca);
-    b_so = botao(t_lista, D(8, 136), D(56, 4), D(304, 152), 46, &rn_20, CORACAO "  Favoritas", false, c_so);
+    botao(t_lista, 8, 4, D(120, 104), 46, &rn_20, LV_SYMBOL_LEFT " Voltar", false, c_voltar);
+    botao(t_lista, D(136, 364), 4, D(176, 108), 46, &rn_20, D(LUPA " Buscar na net", LUPA " Buscar"), false, c_busca);
+    b_todas = botao(t_lista, D(8, 118), D(56, 4), D(148, 88), 46, &rn_20, "Todas", false, c_so);
+    b_so = botao(t_lista, D(164, 212), D(56, 4), D(148, 146), 46, &rn_20, CORACAO " Favoritas", false, c_so);
     por_so();
     cx_lista = rolar(t_lista, D(106, 56), D(374, 264));
     tela_busca();
