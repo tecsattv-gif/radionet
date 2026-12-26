@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSAO     "0.7.1"
+#define VERSAO     "0.7.2"
 #define URL_PADRAO "http://centova5.transmissaodigital.com:8110/"   // Studio Souto Sertanejo Raiz
 #define AP_NOME    "RadioNet-Tela"
 #define AP_SENHA   "radionet1"
@@ -15,6 +15,7 @@ void cfg_guardar(void);
 int  num_ler(const char *chave, int padrao);
 void num_gravar(const char *chave, int v);
 void pedir_config(void);          // reinicia no modo de configuração
+void reiniciar_sem_dedo(void);    // apaga a luz e espera 1,5 s: o sensor de toque acerta-se ao arrancar
 extern volatile bool g_wifi;      // com IP
 int  wifi_sinal(void);            // 0 a 3
 bool wifi_diz(char *o, size_t n); // por que motivo não liga; true = é uma falha

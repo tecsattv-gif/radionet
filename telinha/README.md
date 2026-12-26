@@ -2,7 +2,7 @@
 
 Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flash, 8 MB de PSRAM, tela AXS15231B 320x480 com toque). O som sai no alto-falante ligado à própria tela. A ESP32-S3 não tem o Bluetooth clássico de que o rádio do caminhão precisa: para isso liga-se por fios à [plaquinha do Pioneer](../pioneer/README.md).
 
-- **Gravar:** `radionet-telinha-0.7.1.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
+- **Gravar:** `radionet-telinha-0.7.2.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
 - **Configurar:** Wi-Fi `RadioNet-Tela`, senha `radionet1`, página `http://192.168.4.1`: hotspot (2,4 GHz) e código da lista do app WebRádio. Para voltar aqui: Ajustes > Wi-Fi e código da lista, ou BOOT durante 3 s.
 - **Rádios:** a lista do app WebRádio (até 100), por http e https, em MP3, AAC e AAC+. HLS (`.m3u8`) fica de fora. Sem código toca uma rádio de teste.
 - **Busca na internet:** Rádios > Buscar na net. Escreve-se o nome ou o estilo, escolhe-se o país, e as rádios vêm do catálogo aberto [Radio Browser](https://www.radio-browser.info). Tocar numa põe-na a tocar; o botão **+ Guardar** põe-na na telinha (até 30, depois das do app) e o caixote do lixo tira-a, depois de perguntar. Se houver código da lista, as guardadas vão 20 s depois para a lista do app (`nuvem.c`) e aparecem no telefone quando ele sincronizar; a partir daí tiram-se no app.
@@ -18,8 +18,10 @@ Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flas
 - **Alto-falante:** conector de 2 pinos do lado do conector de 8 pinos, o mais perto do USB. O outro conector de 2 pinos, ao lado do furinho, é da **bateria**: não ligar lá o alto-falante.
 - **Pinos:** tela CS 45, CLK 47, D0-D3 21/48/40/39, TE 38, luz 1; toque SDA 4, SCL 8; som BCLK 42, LRCLK 2, DATA 41; BOOT 0.
 - **Compilar:** ESP-IDF 5.5.4, `idf.py build` nesta pasta (sem acesso ao registo de componentes: copiar `lvgl` 8.3.11 e `esp_audio_codec` 2.7.0 para `components/` e usar `IDF_COMPONENT_MANAGER=0`), depois `esptool merge-bin -o radionet-telinha.bin @flash_args` em `build`. `fontes.sh` refaz as letras.
-- **Se o toque ficar preso** (só a barra de brilho mexe, os botões não respondem): tirar a telinha da energia 10 s e ligar sem encostar na tela. Reiniciar pode não bastar, porque o sensor continua alimentado.
+- **Toque fantasma:** o sensor às vezes sente um dedo que não está lá, sempre no mesmo ponto, e os botões deixam de responder. Desde a 0.7.2, um toque parado 3 s no mesmo ponto é ignorado (`components/placa/toque.c`) e o resto da tela continua a funcionar. Se mesmo assim ficar preso: tirar da energia 10 s e ligar sem encostar na tela.
 - **Tela e toque:** `components/placa` vem do exemplo do fabricante (Espressif, Apache-2.0), pelo repositório NorthernMan54/JC3248W535EN.
+
+**0.7.2:** proteção contra o toque fantasma, lê dois toques ao mesmo tempo (antes, com o fantasma e o dedo juntos, não lia nenhum), e ao reiniciar espera que o dedo saia da tela. Filtro testado no PC. Por confirmar na placa.
 
 **0.7.1:** gráfico do som colorido, com três estilos. Testado no PC em pé e deitado. Por confirmar na placa.
 

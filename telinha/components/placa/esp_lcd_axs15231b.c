@@ -21,7 +21,10 @@
 #include "esp_lcd_axs15231b.h"
 
 /*max point num*/
-#define AXS_MAX_TOUCH_NUMBER                (1)
+#define AXS_MAX_TOUCH_NUMBER                (2)
+#include "toque.h"
+#include "esp_timer.h"
+volatile bool g_toque_largar;   // lv_port.c: largar o que está premido, sem dar clique
 
 #define LCD_OPCODE_WRITE_CMD                (0x02ULL)
 #define LCD_OPCODE_READ_CMD                 (0x0BULL)
@@ -460,37 +463,33 @@ err:
 
 static esp_err_t touch_axs15231b_read_data(esp_lcd_touch_handle_t tp)
 {
-    typedef struct {
-        uint8_t gesture;    //AXS_TOUCH_GESTURE_POS:0
-        uint8_t num;        //AXS_TOUCH_POINT_NUM:1
-        uint8_t x_h : 4;    //AXS_TOUCH_X_H_POS:2
-        uint8_t : 2;
-        uint8_t event : 2;  //AXS_TOUCH_EVENT_POS:2
-        uint8_t x_l;        //AXS_TOUCH_X_L_POS:3
-        uint8_t y_h : 4;    //AXS_TOUCH_Y_H_POS:4
-        uint8_t : 4;
-        uint8_t y_l;        //AXS_TOUCH_Y_L_POS:5
-    } __attribute__((packed)) touch_record_struct_t;
-
-    touch_record_struct_t *p_touch_data = NULL;
-
     uint8_t data[AXS_MAX_TOUCH_NUMBER * 6 + 2] = {0}; /*1 Point:8;  2 Point: 14 */
     const uint8_t read_cmd[11] = {0xb5, 0xab, 0xa5, 0x5a, 0x00, 0x00, (AXS_MAX_TOUCH_NUMBER * 6 + 2) >> 8, (AXS_MAX_TOUCH_NUMBER * 6 + 2) & 0xff, 0x00, 0x00, 0x00};
 
     ESP_RETURN_ON_ERROR(i2c_write_bytes(tp, -1, read_cmd, sizeof(read_cmd)), TAG, "I2C write failed");
     ESP_RETURN_ON_ERROR(i2c_read_bytes(tp, -1, data, sizeof(data)), TAG, "I2C read failed");
 
-    p_touch_data = (touch_record_struct_t *) data;
-    if (p_touch_data->num && (AXS_MAX_TOUCH_NUMBER >= p_touch_data->num)) {
-        portENTER_CRITICAL(&tp->data.lock);
-        tp->data.points = p_touch_data->num;
-        /* Fill all coordinates */
-        for (int i = 0; i < tp->data.points; i++) {
-            tp->data.coords[i].x = ((p_touch_data->x_h & 0x0F) << 8) | p_touch_data->x_l;
-            tp->data.coords[i].y = ((p_touch_data->y_h & 0x0F) << 8) | p_touch_data->y_l;
+    // RadioNet: lê até dois pontos e tira o toque fantasma (toque.c)
+    static toque_t s_filtro;
+    ponto_t p[AXS_MAX_TOUCH_NUMBER], o;
+    int n = 0, num = data[1];
+    bool descobriu;
+    if (num >= 1 && num <= AXS_MAX_TOUCH_NUMBER) {
+        for (int i = 0; i < num; i++) {
+            const uint8_t *q = data + 2 + i * 6;
+            int x = (q[0] & 0x0F) << 8 | q[1], y = (q[2] & 0x0F) << 8 | q[3];
+            if (x < tp->config.x_max && y < tp->config.y_max) { p[n].x = x; p[n].y = y; n++; }
         }
-        portEXIT_CRITICAL(&tp->data.lock);
     }
+    bool toca = toque_filtrar(&s_filtro, p, n, (uint32_t)(esp_timer_get_time() / 1000), &o, &descobriu);
+    if (descobriu) {
+        ESP_LOGW(TAG, "toque fantasma em %d,%d: ignorado", o.x, o.y);
+        g_toque_largar = true;
+    }
+    portENTER_CRITICAL(&tp->data.lock);
+    tp->data.points = toca;
+    if (toca) { tp->data.coords[0].x = o.x; tp->data.coords[0].y = o.y; }
+    portEXIT_CRITICAL(&tp->data.lock);
 
     return ESP_OK;
 }

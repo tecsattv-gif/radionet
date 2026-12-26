@@ -54,7 +54,8 @@ void num_gravar(const char *k, int v)
     nvs_close(h);
 }
 
-void pedir_config(void) { num_gravar("pedir", 1); esp_restart(); }
+void reiniciar_sem_dedo(void) { bsp_display_brightness_set(0); vTaskDelay(pdMS_TO_TICKS(1500)); esp_restart(); }
+void pedir_config(void) { num_gravar("pedir", 1); reiniciar_sem_dedo(); }
 void ui_girar(int r) { bsp_display_rotate((lv_disp_rot_t)(r & 3)); }
 void ui_brilho(int v) { bsp_display_brightness_set(v < 10 ? 10 : v); }
 

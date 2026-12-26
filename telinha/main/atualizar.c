@@ -206,7 +206,7 @@ static void tarefa(void *x)
 void atualizar_iniciar(void) { nuvem_pedir(30); xTaskCreatePinnedToCore(tarefa, "servico", 8192, NULL, 3, NULL, 0); }
 void atualizar_ja(void) { s_ja = true; }
 bool atualizar_pronta(void) { return (s_pronta || s_pronta_p) && s_sit != A_BAIXA && s_sit != A_BAIXA_P && s_sit != A_MANDA_P; }
-void atualizar_reiniciar(void) { if (s_pronta_p) lig_reiniciar(); esp_restart(); }
+void atualizar_reiniciar(void) { if (s_pronta_p) lig_reiniciar(); reiniciar_sem_dedo(); }
 
 bool atualizar_diz(char *o, size_t n)
 {

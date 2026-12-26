@@ -611,6 +611,11 @@ static void lvgl_port_touchpad_read(lv_indev_drv_t *indev_drv, lv_indev_data_t *
     esp_lcd_touch_read_data(touch_ctx->handle);
     bool touchpad_pressed = esp_lcd_touch_get_coordinates(touch_ctx->handle, touchpad_x, touchpad_y, NULL, &touchpad_cnt, 1);
 
+    extern volatile bool g_toque_largar;
+    if (g_toque_largar) {
+        g_toque_largar = false;
+        lv_indev_wait_release(lv_indev_get_act());
+    }
     if (touchpad_pressed && touchpad_cnt > 0) {
         data->point.x = touchpad_x[0];
         data->point.y = touchpad_y[0];
