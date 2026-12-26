@@ -302,6 +302,20 @@ esp_err_t lvgl_port_remove_disp(lv_disp_t *disp)
     return ESP_OK;
 }
 
+void lvgl_port_rotate(lv_disp_t *disp, lv_disp_rot_t r)   // RadioNet: na tarefa do LVGL ou com ele preso
+{
+    lvgl_port_display_ctx_t *c = (lvgl_port_display_ctx_t *)disp->driver->user_data;
+    bool deitava = c->sw_rotate == LV_DISP_ROT_90 || c->sw_rotate == LV_DISP_ROT_270;
+    bool deita = r == LV_DISP_ROT_90 || r == LV_DISP_ROT_270;
+    c->sw_rotate = r;
+    if (deita != deitava) {
+        lv_coord_t h = disp->driver->hor_res;
+        disp->driver->hor_res = disp->driver->ver_res;
+        disp->driver->ver_res = h;
+    }
+    lv_disp_drv_update(disp, disp->driver);
+}
+
 #ifdef ESP_LVGL_PORT_TOUCH_COMPONENT
 lv_indev_t *lvgl_port_add_touch(const lvgl_port_touch_cfg_t *touch_cfg)
 {

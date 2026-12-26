@@ -115,6 +115,8 @@ bool bsp_display_lock(uint32_t timeout_ms);
  */
 void bsp_display_unlock(void);
 
+void bsp_display_rotate(lv_disp_rot_t r);   // RadioNet: imagem e toque, com a tela a funcionar
+
 #ifdef __cplusplus
 }
 #endif

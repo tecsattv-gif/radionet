@@ -159,6 +159,8 @@ bool lvgl_port_lock(uint32_t timeout_ms);
  */
 void lvgl_port_unlock(void);
 
+void lvgl_port_rotate(lv_disp_t *disp, lv_disp_rot_t r);
+
 #ifdef __cplusplus
 }
 #endif

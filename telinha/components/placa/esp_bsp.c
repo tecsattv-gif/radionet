@@ -411,16 +411,15 @@ static void bsp_touch_process_points_cb(esp_lcd_touch_handle_t tp, uint16_t *x, 
     for (int i = 0; i < *point_num; i++) {
         if (LV_DISP_ROT_270 == touch_handle->rotate) {
             tmp = x[i];
-            x[i] = tp->config.y_max - y[i];
+            x[i] = tp->config.y_max - 1 - y[i];
             y[i] = tmp;
         } else if (LV_DISP_ROT_180 == touch_handle->rotate) {
-            tmp = x[i];
-            x[i] = tp->config.x_max - x[i];
-            y[i] = tp->config.y_max - y[i];
+            x[i] = tp->config.x_max - 1 - x[i];
+            y[i] = tp->config.y_max - 1 - y[i];
         } else if (LV_DISP_ROT_90 == touch_handle->rotate) {
             tmp = x[i];
             x[i] = y[i];
-            y[i] = tp->config.x_max - tmp;
+            y[i] = tp->config.x_max - 1 - tmp;
         }
     }
 }
@@ -520,6 +519,13 @@ lv_disp_t *bsp_display_start_with_config(const bsp_display_cfg_t *cfg)
     BSP_NULL_CHECK(disp_indev = bsp_display_indev_init(cfg, disp), NULL);
 
     return disp;
+}
+
+void bsp_display_rotate(lv_disp_rot_t r)
+{
+    ((bsp_touch_int_t *)tp->config.user_data)->rotate = r;
+    lvgl_port_rotate(disp, r);
+    lv_indev_wait_release(disp_indev);   // o dedo ainda está na tela, noutra posição
 }
 
 lv_indev_t *bsp_display_get_input_dev(void)

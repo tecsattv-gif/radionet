@@ -55,6 +55,7 @@ void num_gravar(const char *k, int v)
 }
 
 void pedir_config(void) { num_gravar("pedir", 1); esp_restart(); }
+void ui_girar(int r) { bsp_display_rotate((lv_disp_rot_t)(r & 3)); }
 void ui_brilho(int v) { bsp_display_brightness_set(v < 10 ? 10 : v); }
 
 int wifi_sinal(void)
@@ -117,7 +118,7 @@ void app_main(void)
     bsp_display_cfg_t c = {
         .lvgl_port_cfg = {.task_priority = 4, .task_stack = 8192, .task_affinity = 1, .task_max_sleep_ms = 30, .timer_period_ms = 5},
         .buffer_size = EXAMPLE_LCD_QSPI_H_RES * EXAMPLE_LCD_QSPI_V_RES,
-        .rotate = LV_DISP_ROT_NONE,
+        .rotate = (lv_disp_rot_t)(num_ler("girar", 0) & 3),
     };
     if (!bsp_display_start_with_config(&c)) ESP_LOGE(TAG, "a tela não respondeu");
     else {

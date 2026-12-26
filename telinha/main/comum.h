@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSAO     "0.5.0"
+#define VERSAO     "0.6.0"
 #define URL_PADRAO "http://centova5.transmissaodigital.com:8110/"   // Studio Souto Sertanejo Raiz
 #define AP_NOME    "RadioNet-Tela"
 #define AP_SENHA   "radionet1"
@@ -112,4 +112,5 @@ void config_web_iniciar(void);
 // ui.c
 void ui_iniciar(void);             // com o LVGL preso
 void ui_config(void);              // tela do modo de configuração
+void ui_girar(int r);              // em main.c: 0 em pé, 1 deitada, 2 e 3 as mesmas ao contrário
 void ui_brilho(int v);             // em main.c: luz da tela, 10 a 100
