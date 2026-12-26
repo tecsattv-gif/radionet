@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 44 px
  * Bpp: 4
- * Opts: --bpp 4 --size 44 --no-compress --font /home/claude/ref/lvgl/scripts/built_in_font/Montserrat-Medium.ttf -r 0x20,0x2D,0x30-0x3A --format lvgl --lv-include lvgl.h -o main/rn_44.c
+ * Opts: --bpp 4 --size 44 --no-compress --font /home/claude/deps/lvgl/scripts/built_in_font/Montserrat-Medium.ttf -r 0x20,0x2D,0x30-0x3A --format lvgl --lv-include lvgl.h -o main/rn_44.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

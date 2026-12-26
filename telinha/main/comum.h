@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSAO     "0.7.3"
+#define VERSAO     "0.8.0"
 #define URL_PADRAO "http://centova5.transmissaodigital.com:8110/"   // Studio Souto Sertanejo Raiz
 #define AP_NOME    "RadioNet-Tela"
 #define AP_SENHA   "radionet1"
@@ -40,6 +40,15 @@ int  lista_do_app(void);
 int  lista_juntar(const char *nome, const char *url);   // devolve a posição, ou -1 se está cheia
 bool lista_tirar(int i);                 // só as guardadas na telinha
 bool lista_ler(int i, char *nome, size_t nmax, char *url, size_t umax);
+// favoritas: guardadas pelo endereço, para não se perderem quando a lista muda de ordem
+#define FAV_MAX (LISTA_MAX + MINHAS_MAX)
+bool fav_url(const char *url);
+bool fav_e(int i);                       // a rádio i da lista é favorita
+int  fav_trocar(int i);                  // 1 = ficou favorita, 0 = deixou de ser, -1 = não deu
+unsigned fav_versao(void);               // muda a cada troca
+bool fav_so(void);                       // só favoritas: a lista e os botões anterior/próxima
+void fav_so_por(bool sim);
+int  fav_seguinte(int i, int sentido, int n);   // próxima rádio da lista de n (só favoritas, se for o caso)
 void lista_codigo(char *out, size_t max);
 bool lista_guardar_codigo(const char *c); // "" apaga
 

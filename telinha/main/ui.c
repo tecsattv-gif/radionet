@@ -11,6 +11,7 @@ LV_FONT_DECLARE(rn_20);
 LV_FONT_DECLARE(rn_28);
 LV_FONT_DECLARE(rn_44);
 #define LUPA "\xEF\x80\x82"
+#define CORACAO "\xEF\x80\x84"
 
 // Cores à escolha em Ajustes > Tela e cores
 static const uint32_t c_cor[8] = {0xFF9A1F, 0xFFD21F, 0x3DDC6B, 0x2FD3E6, 0x5AA2FF, 0xFF6FB1, 0xFF5A4D, 0xEDEDED};
@@ -28,6 +29,8 @@ static bool deitada;
 #define SUAVE   lv_color_hex(0xBCBCBC)
 #define ESCURO  lv_color_hex(0x140E04)
 #define MAU     lv_color_hex(0xFF8A7D)
+#define AMADA   lv_color_hex(0xFF3355)   // coração cheio
+#define POR_AMAR lv_color_hex(0x8A8F98)
 
 static lv_obj_t *t_tocar, *t_lista, *t_def, *t_eq, *t_cor, *t_busca, *caixa;
 static lv_obj_t *l_wifi, *l_hora, *l_data, *l_num, *l_nome, *l_mus, *l_play, *l_vol, *s_vol;
@@ -42,6 +45,10 @@ static lv_obj_t *b_guardar, *b_tirar, *l_prog, *cx_busca, *teclas, *l_txt, *l_pa
 static char b_txt[40];                 // o que se escreveu na busca
 static int i_pais, guardar_ant = -1;
 static unsigned v_busca = ~0u;
+static lv_obj_t *b_fav, *l_fav, *b_so;
+static int fav_ant = -1, fav_idx = -2;  // estado do coração; rádio a que diz respeito
+static unsigned v_fav = ~0u;
+static bool e_fav;
 static int era_mau = -1, wifi_ant = -1, bt_ant = 0;
 
 static void por(lv_obj_t *l, const char *t)   // só redesenha se mudou
@@ -185,6 +192,17 @@ static void perguntar(lv_obj_t *t, const char *q, const char *sim, lv_event_cb_t
     lv_obj_set_width(l, 256);
     botao(caixa, 0, 138, 122, 60, &rn_20, "Cancelar", false, c_nao);
     botao(caixa, 134, 138, 122, 60, &rn_20, sim, true, cb);
+}
+
+// O coração da rádio que está a tocar. Uma rádio achada na busca é guardada primeiro.
+static void c_fav(lv_event_t *e)
+{
+    radio_t r;
+    radio_estado(&r);
+    if (r.avulsa) { c_guardar(e); radio_estado(&r); if (r.avulsa) return; }
+    if (!r.n) { avisar("Ponha primeiro a lista do app na telinha."); return; }
+    int f = fav_trocar(r.idx);
+    avisar(f == 1 ? "Posta nas favoritas." : f == 0 ? "Tirada das favoritas." : "Não deu. Tente outra vez.");
 }
 
 static char a_tirar[LISTA_NOME];
@@ -435,9 +453,35 @@ static void c_linha(lv_event_t *e)
     ir(t_tocar);
 }
 
+static lv_obj_t *linha_de(int i)   // com só as favoritas à vista, a linha não é o número da rádio
+{
+    for (int k = 0; k < linhas; k++) {
+        lv_obj_t *b = lv_obj_get_child(cx_lista, k);
+        if (b && (int)(intptr_t)lv_obj_get_user_data(b) == i) return b;
+    }
+    return NULL;
+}
+
+static void por_coracao(lv_obj_t *l, bool f) { lv_obj_set_style_text_color(l, f ? AMADA : POR_AMAR, 0); }
+
+static void c_fav_linha(lv_event_t *e)   // muda só este coração, sem perder o lugar na lista
+{
+    lv_obj_t *c = lv_event_get_target(e);
+    int f = fav_trocar((int)(intptr_t)lv_obj_get_user_data(lv_obj_get_parent(c)));
+    if (f >= 0) por_coracao(lv_obj_get_child(c, 0), f);
+    if (f >= 0 && !fav_so()) v_fav = fav_versao(), fav_idx = -2;
+}
+
+static void por_so(void)
+{
+    bool s = fav_so();
+    lv_obj_set_style_bg_color(b_so, s ? COR : CARTAO, 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(b_so, 0), s ? ESCURO : TEXTO, 0);
+}
+
 static void pintar(int i, bool sim)
 {
-    lv_obj_t *b = i >= 0 && i < linhas ? lv_obj_get_child(cx_lista, i) : NULL;
+    lv_obj_t *b = i >= 0 ? linha_de(i) : NULL;
     if (!b) return;
     lv_obj_set_style_bg_color(b, sim ? COR : CARTAO, 0);
     lv_obj_set_style_text_color(lv_obj_get_child(b, 0), sim ? ESCURO : TEXTO, 0);
@@ -446,26 +490,40 @@ static void pintar(int i, bool sim)
 static void encher_lista(int n, int atual)
 {
     static char url[LISTA_URL];
+    const bool so = fav_so();
     lv_obj_clean(cx_lista);
     linhas = 0;
     for (int i = 0; i < n; i++) {
         char nome[LISTA_NOME], t[LISTA_NOME + 8];
-        if (!lista_ler(i, nome, sizeof nome, url, sizeof url)) snprintf(nome, sizeof nome, "?");
+        if (!lista_ler(i, nome, sizeof nome, url, sizeof url)) { snprintf(nome, sizeof nome, "?"); url[0] = 0; }
+        bool f = fav_url(url);
+        if (so && !f) continue;
         snprintf(t, sizeof t, "%d. %s", i + 1, nome);
         lv_obj_t *b = lv_btn_create(cx_lista);
+        lv_obj_set_user_data(b, (void *)(intptr_t)i);
+        lv_obj_set_style_pad_all(b, 0, 0);
         lv_obj_set_size(b, D(292, 452), 54);
         lv_obj_set_style_radius(b, 12, 0);
         lv_obj_set_style_shadow_width(b, 0, 0);
         lv_obj_set_style_bg_color(b, CARTAO, 0);
         lv_obj_add_event_cb(b, c_linha, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         lv_obj_t *l = texto(b, &rn_20, TEXTO, t);
-        lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-        lv_obj_set_size(l, D(264, 424), 26);
-        lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);   // numa linha só, até onde couber
+        lv_obj_set_size(l, D(218, 378), 26);
+        lv_obj_align(l, LV_ALIGN_LEFT_MID, 14, 0);
+        lv_obj_t *c = lv_obj_create(b);   // o coração tem uma zona larga, para o dedo
+        lv_obj_remove_style_all(c);
+        lv_obj_set_size(c, 56, 54);
+        lv_obj_align(c, LV_ALIGN_RIGHT_MID, 0, 0);
+        lv_obj_clear_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_event_cb(c, c_fav_linha, LV_EVENT_CLICKED, NULL);
+        l = texto(c, &rn_28, POR_AMAR, CORACAO);
+        lv_obj_center(l);
+        por_coracao(l, f);
         linhas++;
     }
-    if (!n) {
-        lv_obj_t *l = texto(cx_lista, &rn_20, SUAVE, "Ainda não há lista. Ponha o código do app WebRádio em Ajustes > Wi-Fi e código da lista.");
+    if (!linhas) {
+        lv_obj_t *l = texto(cx_lista, &rn_20, SUAVE, n ? "Ainda não há favoritas. Toque no coração de uma rádio para a pôr aqui." : "Ainda não há lista. Ponha o código do app WebRádio em Ajustes > Wi-Fi e código da lista.");
         lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(l, D(284, 444));
     }
@@ -473,10 +531,26 @@ static void encher_lista(int n, int atual)
     pintar(marcada, true);
 }
 
+static void mostrar_marcada(void)
+{
+    lv_obj_t *b = marcada >= 0 ? linha_de(marcada) : NULL;
+    if (b) { lv_obj_update_layout(cx_lista); lv_obj_scroll_to_view(b, LV_ANIM_OFF); }
+}
 static void c_lista(lv_event_t *e)
 {
     ir(t_lista);
-    if (marcada >= 0 && marcada < linhas) lv_obj_scroll_to_view(lv_obj_get_child(cx_lista, marcada), LV_ANIM_OFF);
+    mostrar_marcada();
+}
+static void c_so(lv_event_t *e)   // todas ou só as favoritas
+{
+    fav_so_por(!fav_so());
+    por_so();
+    v_fav = fav_versao();
+    fav_idx = -2;
+    radio_t r;
+    radio_estado(&r);
+    encher_lista(r.n, r.idx);
+    mostrar_marcada();
 }
 
 // ------------------------------------------------------------ busca na internet
@@ -619,15 +693,26 @@ static void atualizar(lv_timer_t *x)
     radio_t r;
     char t[260];
     radio_estado(&r);
-    if (r.versao_lista != v_lista) { v_lista = r.versao_lista; encher_lista(r.n, r.idx); }
+    if (r.versao_lista != v_lista || (fav_versao() != v_fav && r.n)) {
+        lv_coord_t y = lv_obj_get_scroll_y(cx_lista);
+        v_lista = r.versao_lista;
+        v_fav = fav_versao();
+        fav_idx = -2;
+        encher_lista(r.n, r.idx);
+        lv_obj_update_layout(cx_lista);
+        lv_obj_scroll_to_y(cx_lista, y, LV_ANIM_OFF);
+    }
+    int fi = r.avulsa || !r.n ? -1 : r.idx;
+    if (fi != fav_idx) { fav_idx = fi; e_fav = fav_e(fi); }
+    if (e_fav != fav_ant) { fav_ant = e_fav; por_coracao(l_fav, e_fav); }
     if (r.n && marcada != r.idx) { pintar(marcada, false); marcada = r.idx; pintar(marcada, true); }
 
     por(l_nome, r.nome);
-    int k = r.avulsa ? snprintf(t, sizeof t, "Achada") : r.n ? snprintf(t, sizeof t, "%d de %d", r.idx + 1, r.n) : snprintf(t, sizeof t, "Rádio de teste");
+    int k = r.avulsa ? snprintf(t, sizeof t, "Achada") : r.n ? snprintf(t, sizeof t, "%s%d de %d", fav_so() ? CORACAO " " : "", r.idx + 1, r.n) : snprintf(t, sizeof t, "Rádio de teste");
     if (r.est == R_TOCAR && r.hz) {
         k += snprintf(t + k, sizeof t - k, "   %s", r.formato);
         if (r.kbps) k += snprintf(t + k, sizeof t - k, " %d kbps", r.kbps);
-        if (!r.minha) snprintf(t + k, sizeof t - k, " %s", r.canais == 2 ? "estéreo" : "mono");   // aí há um botão ao lado
+        if (!r.minha && deitada) snprintf(t + k, sizeof t - k, " %s", r.canais == 2 ? "estéreo" : "mono");   // aí há um botão ao lado
     }
     por(l_num, t);
 
@@ -636,7 +721,7 @@ static void atualizar(lv_timer_t *x)
         guardar_ant = gu;
         if (gu == 1) lv_obj_clear_flag(b_guardar, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(b_guardar, LV_OBJ_FLAG_HIDDEN);
         if (gu == 2) lv_obj_clear_flag(b_tirar, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(b_tirar, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_width(l_nome, gu == 2 ? 234 : 288);
+        lv_obj_set_width(l_nome, D(234, gu == 2 ? 234 : 288));
     }
     int bn;
     unsigned bv;
@@ -707,7 +792,8 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     deitada = lv_disp_get_hor_res(NULL) > lv_disp_get_ver_res(NULL);
     lv_obj_t *velhas[6] = {t_tocar, t_lista, t_def, t_eq, t_cor, t_busca};
     v_lista = ~0u;
-    marcada = era_mau = wifi_ant = guardar_ant = -1;
+    marcada = era_mau = wifi_ant = guardar_ant = fav_ant = -1;
+    fav_idx = -2;
     bt_ant = 0;
     caixa = NULL;
     // A TOCAR
@@ -721,13 +807,16 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     lv_obj_set_pos(l_wifi, 150, D(34, 30));
     botao(t_tocar, D(262, 422), D(8, 6), 50, 48, &rn_20, LV_SYMBOL_SETTINGS, false, c_def);
 
+    b_fav = botao(t_tocar, D(258, 364), D(64, 6), D(54, 50), 48, &rn_28, CORACAO, false, c_fav);
+    l_fav = lv_obj_get_child(b_fav, 0);
+
     l_num = texto(t_tocar, &rn_16, SUAVE, "");
     lv_obj_set_pos(l_num, 16, D(68, 58));
     l_nome = texto(t_tocar, &rn_28, TEXTO, "");
     lv_label_set_long_mode(l_nome, LV_LABEL_LONG_DOT);
     lv_obj_set_pos(l_nome, 16, D(88, 78));
     lv_obj_set_size(l_nome, 288, 76);
-    b_tirar = botao(t_tocar, D(258, 254), D(66, 60), 54, 50, &rn_20, LV_SYMBOL_TRASH, false, c_tirar);
+    b_tirar = botao(t_tocar, D(258, 254), D(116, 60), 54, D(44, 50), &rn_20, LV_SYMBOL_TRASH, false, c_tirar);
     lv_obj_add_flag(b_tirar, LV_OBJ_FLAG_HIDDEN);
     l_mus = texto(t_tocar, &rn_20, COR, "");
     lv_label_set_long_mode(l_mus, LV_LABEL_LONG_DOT);
@@ -762,7 +851,9 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     t_lista = tela();
     botao(t_lista, 8, 4, 120, 46, &rn_20, LV_SYMBOL_LEFT " Voltar", false, c_voltar);
     botao(t_lista, D(136, 296), 4, 176, 46, &rn_20, LUPA " Buscar na net", true, c_busca);
-    cx_lista = rolar(t_lista, 56, D(424, 264));
+    b_so = botao(t_lista, D(8, 136), D(56, 4), D(304, 152), 46, &rn_20, CORACAO "  Favoritas", false, c_so);
+    por_so();
+    cx_lista = rolar(t_lista, D(106, 56), D(374, 264));
     tela_busca();
 
     // AJUSTES

@@ -245,7 +245,7 @@ static void tarefa_rede(void *x)
         if (ir >= 0 || p) s_avulsa = false;
         if (s_pedir_av) { s_pedir_av = false; s_avulsa = true; s_dir = 0; saltos = falhas = 0; trocar(0); continue; }
         if (ir >= 0) { s_dir = 0; saltos = falhas = 0; trocar(ir); }
-        else if (p) { s_dir = p > 0 ? 1 : -1; saltos = falhas = 0; trocar(s_idx + p); }
+        else if (p) { s_dir = p > 0 ? 1 : -1; saltos = falhas = 0; for (int i = s_idx, k = (p > 0 ? p : -p); ; ) { i = fav_seguinte(i, s_dir, s_n); if (--k <= 0) { trocar(i); break; } } }
         if (!s_tocar) {
             if (res_ha() || s_codec != C_OUTRO) largar_som();
             por_estado(R_PARADA);
@@ -265,7 +265,7 @@ static void tarefa_rede(void *x)
                 saltos++;
                 falhas = 0;
                 ESP_LOGW(TAG, "não abre: a saltar");
-                trocar(s_idx + s_dir);
+                trocar(fav_seguinte(s_idx, s_dir, s_n));
                 continue;
             }
             for (int k = 0; k < 30 && !pedido(); k++) vTaskDelay(pdMS_TO_TICKS(100));

@@ -20,7 +20,20 @@ typedef struct { char nome[LISTA_NOME], url[LISTA_URL]; } est_t;
 typedef struct { est_t *v; int n, fora; } junta_t;
 
 static SemaphoreHandle_t s_mx;   // a tela, a rádio e o envio para a nuvem mexem todos na lista
-void lista_iniciar(void) { s_mx = xSemaphoreCreateRecursiveMutex(); }
+static uint32_t s_fav[FAV_MAX];
+static int s_nfav;
+static bool s_favso;
+static volatile unsigned s_favv;
+void lista_iniciar(void)
+{
+    s_mx = xSemaphoreCreateRecursiveMutex();
+    nvs_handle_t h;
+    size_t n = sizeof s_fav;
+    if (nvs_open("fav", NVS_READONLY, &h) != ESP_OK) return;
+    if (nvs_get_blob(h, "f", s_fav, &n) == ESP_OK) s_nfav = n / sizeof s_fav[0];
+    nvs_close(h);
+    s_favso = num_ler("favso", 0);
+}
 static void fechar(void) { xSemaphoreTakeRecursive(s_mx, portMAX_DELAY); }
 static void abrir(void) { xSemaphoreGiveRecursive(s_mx); }
 
@@ -33,6 +46,53 @@ static void junta(void *ctx, const char *nome, const char *url)
     snprintf(j->v[j->n].nome, LISTA_NOME, "%s", nome[0] ? nome : "Rádio");
     snprintf(j->v[j->n].url, LISTA_URL, "%s", url);   // guarda o original (https incluído)
     j->n++;
+}
+
+// ------------------------------------------------------------ favoritas
+static uint32_t resumo(const char *u) { uint32_t h = 2166136261u; while (*u) h = (h ^ (uint8_t)*u++) * 16777619u; return h; }
+static int fav_onde(uint32_t r) { for (int i = 0; i < s_nfav; i++) if (s_fav[i] == r) return i; return -1; }
+
+bool fav_url(const char *url) { fechar(); bool r = url[0] && fav_onde(resumo(url)) >= 0; abrir(); return r; }
+bool fav_e(int i)
+{
+    char u[LISTA_URL];
+    return i >= 0 && lista_ler(i, NULL, 0, u, sizeof u) && fav_url(u);
+}
+int fav_trocar(int i)
+{
+    char u[LISTA_URL];
+    if (i < 0 || !lista_ler(i, NULL, 0, u, sizeof u)) return -1;
+    fechar();
+    uint32_t r = resumo(u);
+    int o = fav_onde(r), res = -1;
+    if (o >= 0) { s_fav[o] = s_fav[--s_nfav]; res = 0; }
+    else if (s_nfav < FAV_MAX) { s_fav[s_nfav++] = r; res = 1; }
+    if (res >= 0) {
+        nvs_handle_t h;
+        bool ok = nvs_open("fav", NVS_READWRITE, &h) == ESP_OK;
+        if (ok) {
+            if (s_nfav) ok = nvs_set_blob(h, "f", s_fav, s_nfav * sizeof s_fav[0]) == ESP_OK;
+            else nvs_erase_key(h, "f");
+            ok = nvs_commit(h) == ESP_OK && ok;
+            nvs_close(h);
+        }
+        if (!ok) ESP_LOGW(TAG, "as favoritas não ficaram gravadas");
+        s_favv++;
+    }
+    abrir();
+    return res;
+}
+unsigned fav_versao(void) { return s_favv; }
+bool fav_so(void) { return s_favso; }
+void fav_so_por(bool sim) { if (sim != s_favso) { s_favso = sim; num_gravar("favso", sim); s_favv++; } }
+int fav_seguinte(int i, int sentido, int n)
+{
+    if (n < 1) return 0;
+    if (s_favso) for (int k = 1; k <= n; k++) {
+        int j = (((i + sentido * k) % n) + n) % n;
+        if (fav_e(j)) return j;
+    }
+    return i + sentido;   // nenhuma favorita na lista: anda por todas
 }
 
 void lista_codigo(char *out, size_t max)
