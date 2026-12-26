@@ -505,6 +505,7 @@ bool radio_guardar(void)   // continua a tocar, sem voltar a ligar
     s_st.versao_lista++;
     xSemaphoreGive(s_mx);
     num_gravar("atual", i);
+    nuvem_pedir(20);   // dá tempo a quem se enganou
     return true;
 }
 void radio_tirar(void)     // sai da lista mas continua a tocar, como achada: dá para voltar atrás
@@ -525,6 +526,20 @@ void radio_tirar(void)     // sai da lista mas continua a tocar, como achada: d�
     i = s_idx;
     xSemaphoreGive(s_mx);
     num_gravar("atual", i);
+}
+void radio_lista_mudou(void)
+{
+    static char u[LISTA_URL];
+    int t = lista_total(), a = lista_do_app(), novo = -1;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    bool ver = !s_avulsa && !pedido();
+    char *url = s_url;   // só a tarefa da rádio a muda, e com este cadeado
+    if (ver) for (int i = 0; i < t && novo < 0; i++) if (lista_ler(i, NULL, 0, u, sizeof u) && !strcmp(u, url)) novo = i;
+    s_n = s_st.n = t;
+    if (novo >= 0) { s_idx = s_st.idx = novo; s_st.minha = novo >= a; }
+    s_st.versao_lista++;
+    xSemaphoreGive(s_mx);
+    if (novo >= 0) num_gravar("atual", novo);
 }
 void radio_tocar(bool sim) { s_tocar = sim; }
 bool radio_a_tocar(void) { return s_tocar; }

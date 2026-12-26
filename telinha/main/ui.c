@@ -619,6 +619,8 @@ static void atualizar(lv_timer_t *x)
     case R_PARADA:   snprintf(t, sizeof t, "Parada"); break;
     default:         snprintf(t, sizeof t, "%s", r.musica[0] ? r.musica : "No ar");
     }
+    int foram = nuvem_enviadas();
+    if (foram) avisar(foram == 1 ? "A rádio guardada já está na lista do telefone." : "As rádios guardadas já estão na lista do telefone.");
     if (aviso[0] && lv_tick_elaps(aviso_t) > 5000) aviso[0] = 0;
     if (aviso[0]) mau = false;
     por(l_mus, aviso[0] ? aviso : t);
@@ -645,7 +647,7 @@ static void atualizar(lv_timer_t *x)
     size_t z = strlen(t);
     if (lig_ha()) z += snprintf(t + z, sizeof t - z, " / %s", lig_versao()[0] ? lig_versao() : "antigo");
     char q[48];
-    atualizar_diz(q, sizeof q);
+    if (!atualizar_diz(q, sizeof q)) { char w[48]; if (nuvem_diz(w, sizeof w)) strcpy(q, w); }
     if (q[0]) snprintf(t + z, sizeof t - z, "\n%s", q);
     por(l_prog, atualizar_pronta() ? "Reiniciar" : LV_SYMBOL_REFRESH "  Programa");
     por(l_def, t);

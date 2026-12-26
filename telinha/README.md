@@ -2,10 +2,11 @@
 
 Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flash, 8 MB de PSRAM, tela AXS15231B 320x480 com toque). O som sai no alto-falante ligado à própria tela. A ESP32-S3 não tem o Bluetooth clássico de que o rádio do caminhão precisa: para isso liga-se por fios à [plaquinha do Pioneer](../pioneer/README.md).
 
-- **Gravar:** `radionet-telinha-0.4.2.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
+- **Gravar:** `radionet-telinha-0.5.0.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
 - **Configurar:** Wi-Fi `RadioNet-Tela`, senha `radionet1`, página `http://192.168.4.1`: hotspot (2,4 GHz) e código da lista do app WebRádio. Para voltar aqui: Ajustes > Wi-Fi e código da lista, ou BOOT durante 3 s.
 - **Rádios:** a lista do app WebRádio (até 100), por http e https, em MP3, AAC e AAC+. HLS (`.m3u8`) fica de fora. Sem código toca uma rádio de teste.
-- **Busca na internet:** Rádios > Buscar na net. Escreve-se o nome ou o estilo, escolhe-se o país, e as rádios vêm do catálogo aberto [Radio Browser](https://www.radio-browser.info). Tocar numa põe-na a tocar; o botão **+ Guardar** põe-na na telinha (até 30, depois das do app) e o caixote do lixo tira-a, depois de perguntar. As guardadas não vão para o app.
+- **Busca na internet:** Rádios > Buscar na net. Escreve-se o nome ou o estilo, escolhe-se o país, e as rádios vêm do catálogo aberto [Radio Browser](https://www.radio-browser.info). Tocar numa põe-na a tocar; o botão **+ Guardar** põe-na na telinha (até 30, depois das do app) e o caixote do lixo tira-a, depois de perguntar. Se houver código da lista, as guardadas vão 20 s depois para a lista do app (`nuvem.c`) e aparecem no telefone quando ele sincronizar; a partir daí tiram-se no app.
+- **Segurança da lista do app:** a telinha só acrescenta no fim, sem mexer no que lá está; antes guarda uma cópia em `listas/{código}COPIA` (no app: "Tenho um código", o código com COPIA no fim); e não escreve se alguém mexeu na lista entretanto.
 - **Atualização automática:** 90 s depois de ter Wi-Fi, e de 6 em 6 horas, procura versão nova em [`atualizacao`](../atualizacao/README.md); baixa-a com a rádio a tocar e ela entra quando a telinha voltar a ligar (ou em Ajustes > Reiniciar). Também atualiza a plaquinha, pelos fios. Se um programa novo não aguentar 10 s a funcionar, a placa volta ao anterior. Ajustes > Programa procura logo.
 - **Hora:** acerta-se pela internet; o país escolhe-se em Ajustes (Portugal, Espanha/França, Brasil), com horário de verão.
 - **Equalizador:** 5 bandas (100 Hz a 10 kHz, -10 a +10 dB) e 6 ajustes prontos, guardados. Um limitador evita a distorção ao reforçar.
@@ -15,6 +16,8 @@ Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flas
 - **Pinos:** tela CS 45, CLK 47, D0-D3 21/48/40/39, TE 38, luz 1; toque SDA 4, SCL 8; som BCLK 42, LRCLK 2, DATA 41; BOOT 0.
 - **Compilar:** ESP-IDF 5.5.4, `idf.py build` nesta pasta (sem acesso ao registo de componentes: copiar `lvgl` 8.3.11 e `esp_audio_codec` 2.7.0 para `components/` e usar `IDF_COMPONENT_MANAGER=0`), depois `esptool merge-bin -o radionet-telinha.bin @flash_args` em `build`. `fontes.sh` refaz as letras.
 - **Tela e toque:** `components/placa` vem do exemplo do fabricante (Espressif, Apache-2.0), pelo repositório NorthernMan54/JC3248W535EN.
+
+**0.5.0:** as rádios guardadas na telinha passam para a lista do app. Testado em simulação com um servidor que imita o Firestore: erro 500, lista mudada ao mesmo tempo, resposta cortada, telefone a mandar por cima uma lista antiga, rádios tiradas no telefone. Por confirmar com o Firestore verdadeiro.
 
 **0.4.2:** botão "+ Guardar" grande e colorido, aviso com o número da rádio guardada, pergunta antes de tirar. Chega às placas pela atualização automática.
 

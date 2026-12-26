@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSAO     "0.4.2"
+#define VERSAO     "0.5.0"
 #define URL_PADRAO "http://centova5.transmissaodigital.com:8110/"   // Studio Souto Sertanejo Raiz
 #define AP_NOME    "RadioNet-Tela"
 #define AP_SENHA   "radionet1"
@@ -24,6 +24,12 @@ bool hora_ler(int *h, int *m, int *dia_sem, int *dia, int *mes);   // false = ai
 #define LISTA_MAX  100
 #define LISTA_NOME 48
 #define LISTA_URL  400
+#define FB_CHAVE "AIzaSyB-vNW98HcJa-5RBlqWWmTkKo-tc6AW2dA"
+#ifndef FB_LISTAS
+#define FB_LISTAS "https://firestore.googleapis.com/v1/projects/webradio001-c911b/databases/(default)/documents/listas/"
+#endif
+void lista_iniciar(void);
+void lista_passar(bool (*ja)(const char *url));   // as guardadas que já estão na nuvem passam para as do app
 int  lista_baixar(void);                 // número de rádios guardadas, ou -1 se não deu
 int  lista_total(void);                  // do app + guardadas na telinha
 int  lista_do_app(void);
@@ -53,6 +59,7 @@ void radio_ir(int i);              // rádio i da lista (0 = primeira)
 void radio_avulsa(const char *nome, const char *url);   // toca uma rádio que não está na lista
 bool radio_guardar(void);          // põe a avulsa na lista
 void radio_tirar(void);            // tira da lista a guardada que está a tocar
+void radio_lista_mudou(void);      // as posições mudaram, a rádio que toca é a mesma
 void radio_tocar(bool sim);
 bool radio_a_tocar(void);
 void radio_atualizar_lista(void);
@@ -86,12 +93,19 @@ bool busca_ler(int i, achada_t *a);
 bool busca_pendente(void);
 void busca_fazer(void);            // na tarefa de atualizar.c
 
+// nuvem.c: manda as rádios guardadas na telinha para a lista do app
+void nuvem_pedir(int daqui_s);
+bool nuvem_na_hora(void);
+void nuvem_fazer(void);            // na tarefa de atualizar.c
+int  nuvem_enviadas(void);         // quantas foram desde a última pergunta
+bool nuvem_diz(char *o, size_t n);
+
 // atualizar.c: programa novo pela internet, para as duas placas
 void atualizar_iniciar(void);
 void atualizar_ja(void);
 bool atualizar_pronta(void);       // só falta reiniciar
 void atualizar_reiniciar(void);
-void atualizar_diz(char *o, size_t n);
+bool atualizar_diz(char *o, size_t n);   // true se está a fazer alguma coisa ou há versão pronta
 
 // config_web.c
 void config_web_iniciar(void);

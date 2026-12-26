@@ -101,6 +101,7 @@ void app_main(void)
         if (nvs_get_blob(h, "cfg", &g_cfg, &n) != ESP_OK || n != sizeof g_cfg) memset(&g_cfg, 0, sizeof g_cfg);
         nvs_close(h);
     }
+    lista_iniciar();
     bool config = !g_cfg.ssid[0];
     if (num_ler("pedir", 0)) { config = true; num_gravar("pedir", 0); }
     ESP_LOGI(TAG, "RadioNet telinha " VERSAO ", arranque %d, modo %s, PSRAM livre %u", esp_reset_reason(),

@@ -11,13 +11,18 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "nvs.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 
 #define TAG "lista"
-#define FB_CHAVE   "AIzaSyB-vNW98HcJa-5RBlqWWmTkKo-tc6AW2dA"
-#define FB_PROJETO "webradio001-c911b"
 
 typedef struct { char nome[LISTA_NOME], url[LISTA_URL]; } est_t;
 typedef struct { est_t *v; int n, fora; } junta_t;
+
+static SemaphoreHandle_t s_mx;   // a tela, a rádio e o envio para a nuvem mexem todos na lista
+void lista_iniciar(void) { s_mx = xSemaphoreCreateRecursiveMutex(); }
+static void fechar(void) { xSemaphoreTakeRecursive(s_mx, portMAX_DELAY); }
+static void abrir(void) { xSemaphoreGiveRecursive(s_mx); }
 
 static void junta(void *ctx, const char *nome, const char *url)
 {
@@ -72,9 +77,15 @@ static int quantas(const char *esp)
 
 // primeiro as do app ("lista"); depois as guardadas pela busca na telinha ("minhas")
 int lista_do_app(void) { return quantas("lista"); }
-int lista_total(void) { return quantas("lista") + quantas("minhas"); }
+int lista_total(void)
+{
+    fechar();
+    int n = quantas("lista") + quantas("minhas");
+    abrir();
+    return n;
+}
 
-int lista_juntar(const char *nome, const char *url)
+static int juntar_(const char *nome, const char *url)
 {
     char u[LISTA_URL], k[12];
     int t = lista_total(), a = lista_do_app();
@@ -91,7 +102,7 @@ int lista_juntar(const char *nome, const char *url)
     return ok ? t : -1;
 }
 
-bool lista_tirar(int i)
+static bool tirar_(int i)
 {
     char u[LISTA_URL], nm[LISTA_NOME], k[12];
     int a = lista_do_app(), t = lista_total();
@@ -118,7 +129,41 @@ bool lista_tirar(int i)
     return ok;
 }
 
-bool lista_ler(int i, char *nome, size_t nmax, char *url, size_t umax)
+int lista_juntar(const char *nome, const char *url) { fechar(); int r = juntar_(nome, url); abrir(); return r; }
+bool lista_tirar(int i) { fechar(); bool r = tirar_(i); abrir(); return r; }
+
+static bool por_no_app(const char *nome, const char *url)
+{
+    nvs_handle_t h;
+    char u[LISTA_URL], k[12];
+    int a = quantas("lista");
+    for (int i = 0; i < a; i++) if (lista_ler(i, NULL, 0, u, sizeof u) && !strcmp(u, url)) return true;
+    if (a >= LISTA_MAX || nvs_open("lista", NVS_READWRITE, &h) != ESP_OK) return false;
+    snprintf(k, sizeof k, "u%d", a);
+    bool ok = nvs_set_str(h, k, url) == ESP_OK;
+    snprintf(k, sizeof k, "t%d", a);
+    ok = ok && nvs_set_str(h, k, nome) == ESP_OK && nvs_set_u8(h, "n", a + 1) == ESP_OK && nvs_commit(h) == ESP_OK;
+    nvs_close(h);
+    return ok;
+}
+
+void lista_passar(bool (*ja)(const char *url))
+{
+    char nm[LISTA_NOME], u[LISTA_URL];
+    fechar();
+    for (int i = quantas("lista"), falta = quantas("minhas"); falta > 0; falta--) {
+        if (!lista_ler(i, nm, sizeof nm, u, sizeof u) || !ja(u)) { i++; continue; }
+        int a = quantas("lista");
+        if (!por_no_app(nm, u)) { i++; continue; }
+        i += quantas("lista") - a;
+        if (!tirar_(i)) break;
+    }
+    abrir();
+}
+
+static bool ler_(int i, char *nome, size_t nmax, char *url, size_t umax);
+bool lista_ler(int i, char *nome, size_t nmax, char *url, size_t umax) { fechar(); bool r = ler_(i, nome, nmax, url, umax); abrir(); return r; }
+static bool ler_(int i, char *nome, size_t nmax, char *url, size_t umax)
 {
     int a = quantas("lista"), nr = i;
     const char *esp = "lista";
@@ -151,8 +196,7 @@ int lista_baixar(void)
     if (!j.v || !p || !b) { ESP_LOGE(TAG, "sem memória para baixar a lista"); goto fim; }
     lparse_ini(p, junta, &j);
     char url[220];
-    snprintf(url, sizeof url, "https://firestore.googleapis.com/v1/projects/" FB_PROJETO
-             "/databases/(default)/documents/listas/%s?key=" FB_CHAVE "&mask.fieldPaths=dados", cod);
+    snprintf(url, sizeof url, FB_LISTAS "%s?key=" FB_CHAVE "&mask.fieldPaths=dados", cod);
     esp_http_client_config_t c = {.url = url, .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 15000, .buffer_size = 1024};
     esp_http_client_handle_t h = esp_http_client_init(&c);
     if (!h) goto fim;
@@ -179,6 +223,7 @@ int lista_baixar(void)
         free(ur);
         if (igual) goto fim;
     }
+    fechar();
     if (r > 0) {   // troca a lista guardada pela nova
         nvs_handle_t n;
         if (nvs_open("lista", NVS_READWRITE, &n) == ESP_OK) {
@@ -198,6 +243,7 @@ int lista_baixar(void)
             r = g;
         }
     }
+    abrir();
 fim:
     free(b);
     free(p);

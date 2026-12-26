@@ -166,7 +166,9 @@ static void tarefa(void *x)
         vTaskDelay(pdMS_TO_TICKS(100));
         if (busca_pendente()) { busca_fazer(); continue; }
         if (!g_wifi) { if (s_ja) { s_ja = false; s_sit = A_FALHOU; } continue; }
-        if (--falta > 0 && !s_ja) continue;
+        falta--;
+        if (nuvem_na_hora()) { nuvem_fazer(); continue; }
+        if (falta > 0 && !s_ja) continue;
         bool m = s_ja;
         s_ja = false;
         falta = (verificar(m) ? 6 * 3600 : 600) * 10;
@@ -174,12 +176,12 @@ static void tarefa(void *x)
     }
 }
 
-void atualizar_iniciar(void) { xTaskCreatePinnedToCore(tarefa, "servico", 8192, NULL, 3, NULL, 0); }
+void atualizar_iniciar(void) { nuvem_pedir(30); xTaskCreatePinnedToCore(tarefa, "servico", 8192, NULL, 3, NULL, 0); }
 void atualizar_ja(void) { s_ja = true; }
 bool atualizar_pronta(void) { return (s_pronta || s_pronta_p) && s_sit != A_BAIXA && s_sit != A_BAIXA_P && s_sit != A_MANDA_P; }
 void atualizar_reiniciar(void) { if (s_pronta_p) lig_reiniciar(); esp_restart(); }
 
-void atualizar_diz(char *o, size_t n)
+bool atualizar_diz(char *o, size_t n)
 {
     if (s_sit == A_VER) snprintf(o, n, "Procurando versão nova...");
     else if (s_sit == A_BAIXA) snprintf(o, n, "Baixando a %s: %d%%", s_nova, s_pct);
@@ -189,4 +191,5 @@ void atualizar_diz(char *o, size_t n)
     else if (s_sit == A_EM_DIA) snprintf(o, n, "Atualização: em dia");
     else if (s_sit == A_FALHOU) snprintf(o, n, "Atualização: não deu, tento depois");
     else o[0] = 0;
+    return s_sit == A_VER || s_sit == A_BAIXA || s_sit == A_BAIXA_P || s_sit == A_MANDA_P || atualizar_pronta();
 }
