@@ -65,6 +65,48 @@ int wifi_sinal(void)
     return r > -62 ? 3 : r > -75 ? 2 : 1;
 }
 
+static volatile int s_motivo, s_redes = -1;   // motivo da última falha; redes à vista
+static volatile bool s_a_ligar;               // à espera da resposta do hotspot
+
+int wifi_motivo(void) { return s_motivo; }
+
+// Cabe em duas linhas da tela (cerca de 50 letras). O número vai sempre, para se saber o caso exato.
+bool wifi_diz(char *o, size_t n)
+{
+    int m = s_motivo;
+    switch (m) {
+    case 0:
+        snprintf(o, n, "Ligando ao Wi-Fi \"%s\"...", g_cfg.ssid);
+        return false;
+    case -1:
+        snprintf(o, n, "Ligou, mas o hotspot não deu endereço (IP).");
+        break;
+    case WIFI_REASON_NO_AP_FOUND:
+        if (s_redes < 0) snprintf(o, n, "[201] Não acho \"%s\".", g_cfg.ssid);
+        else snprintf(o, n, "[201] Vejo %d rede%s, mas não \"%s\".", s_redes, s_redes == 1 ? "" : "s", g_cfg.ssid);
+        break;
+    case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT: case WIFI_REASON_MIC_FAILURE:
+    case WIFI_REASON_AUTH_FAIL: case WIFI_REASON_HANDSHAKE_TIMEOUT:
+        snprintf(o, n, "[%d] O hotspot não aceitou a senha (%d letras).", m, (int)strlen(g_cfg.senha));
+        break;
+    case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY: case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD:
+        if (!g_cfg.senha[0]) snprintf(o, n, "[%d] Falta a senha do Wi-Fi.", m);
+        else snprintf(o, n, "[%d] Ponha o hotspot em WPA2.", m);
+        break;
+    case WIFI_REASON_AUTH_EXPIRE:
+        snprintf(o, n, "[2] O hotspot foi visto, mas não respondeu.");
+        break;
+    case WIFI_REASON_ASSOC_TOOMANY:
+        snprintf(o, n, "[5] O hotspot está cheio de aparelhos.");
+        break;
+    default:
+        snprintf(o, n, "[%d] O hotspot recusou ou caiu.", m);
+    }
+    return true;
+}
+
+static void wifi_ligar(void) { s_a_ligar = true; if (esp_wifi_connect() != ESP_OK) s_a_ligar = false; }
+
 void fuso_por(int i)
 {
     static const char *const f[] = {"WET0WEST,M3.5.0/1,M10.5.0", "CET-1CEST,M3.5.0,M10.5.0/3", "<-03>3"};
@@ -85,10 +127,18 @@ bool hora_ler(int *h, int *m, int *ds, int *d, int *me)
 static void ev(void *a, esp_event_base_t b, int32_t id, void *d)
 {
     if (b == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        ESP_LOGW(TAG, "Wi-Fi \"%s\" desligado (motivo %d)", g_cfg.ssid, ((wifi_event_sta_disconnected_t *)d)->reason);
+        int m = ((wifi_event_sta_disconnected_t *)d)->reason;
+        ESP_LOGW(TAG, "Wi-Fi \"%s\" desligado (motivo %d)", g_cfg.ssid, m);
+        if (m != WIFI_REASON_ASSOC_LEAVE) s_motivo = m;   // 8: fomos nós que desistimos
+        s_a_ligar = false;
         g_wifi = false;
+    } else if (b == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
+        ESP_LOGI(TAG, "Wi-Fi aceite, canal %d; à espera do endereço", ((wifi_event_sta_connected_t *)d)->channel);
+        s_motivo = -1;
     } else if (b == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ESP_LOGI(TAG, "Wi-Fi ligado a \"%s\"", g_cfg.ssid);
+        s_a_ligar = false;
+        s_motivo = 0;
         g_wifi = true;
     }
 }
@@ -134,6 +184,7 @@ void app_main(void)
     wifi_init_config_t w = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&w));
     esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    esp_wifi_set_country_code("PT", true);   // Europa: procura a sério também nos canais 12 e 13
     if (config) config_web_iniciar();
     else {
         esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, ev, NULL);
@@ -143,11 +194,13 @@ void app_main(void)
         memcpy(s.sta.password, g_cfg.senha, strnlen(g_cfg.senha, 64));
         s.sta.threshold.authmode = g_cfg.senha[0] ? WIFI_AUTH_WPA_PSK : WIFI_AUTH_OPEN;
         s.sta.pmf_cfg.capable = true;
+        s.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;          // o sinal mais forte, não o primeiro que aparece
+        s.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
         esp_wifi_set_mode(WIFI_MODE_STA);
         esp_wifi_set_config(WIFI_IF_STA, &s);
         ESP_ERROR_CHECK(esp_wifi_start());
         esp_wifi_set_ps(WIFI_PS_NONE);
-        esp_wifi_connect();
+        wifi_ligar();
         esp_sntp_config_t sn = ESP_NETIF_SNTP_DEFAULT_CONFIG_MULTIPLE(2, ESP_SNTP_SERVER_LIST("pool.ntp.org", "time.google.com"));
         esp_netif_sntp_init(&sn);   // acerta a hora quando houver internet
     }
@@ -163,7 +216,17 @@ void app_main(void)
         if (++dec < 10 || config) continue;
         dec = 0;
         if (g_wifi) tent = 0;
-        else if (++tent >= 8) { tent = 0; esp_wifi_connect(); }
+        else if (s_a_ligar) {                                 // não interromper uma ligação a meio
+            if (++tent >= 25) { tent = 0; s_a_ligar = false; esp_wifi_disconnect(); }
+        } else if (++tent >= 3) {
+            tent = 0;
+            if (s_motivo == WIFI_REASON_NO_AP_FOUND) {        // vê alguma rede? (antena ou hotspot)
+                uint16_t n = 0;
+                if (esp_wifi_scan_start(NULL, true) == ESP_OK && esp_wifi_scan_get_ap_num(&n) == ESP_OK) s_redes = n;
+                esp_wifi_clear_ap_list();
+            }
+            wifi_ligar();
+        }
         if (++seg % 5 == 0) {
             radio_t r;
             radio_estado(&r);

@@ -20,7 +20,8 @@ static const char PAG[] =
 "<label for=s>Wi-Fi (hotspot do celular)</label><input id=s name=s maxlength=32 required autocapitalize=off autocomplete=off>"
 "<button type=button id=b>Buscar redes Wi-Fi</button><small id=m></small><div id=l></div>"
 "<small>Só aparecem redes de 2,4 GHz. Se o hotspot é deste mesmo celular, escreva o nome dele.</small>"
-"<label for=p>Senha do Wi-Fi</label><input id=p name=p maxlength=64 autocapitalize=off autocomplete=off><small>Deixe vazio para manter a senha já guardada.</small>"
+"<label for=p>Senha do Wi-Fi</label><input id=p name=p maxlength=64 autocapitalize=off autocomplete=off><small>Vazio mantém a senha já guardada, se a rede for a mesma. Se mudar de rede, escreva a senha.</small>"
+"<label style='font-weight:normal'><input type=checkbox name=a value=1 style='width:auto'> A rede não tem senha</label>"
 "<label for=c>Código da lista do app WebRádio</label><input id=c name=c maxlength=24 autocapitalize=characters autocomplete=off>"
 "<small>No app: Configurações &gt; Geral &gt; Sincronizar celulares. Sem código, toca só uma rádio de teste.</small>"
 "<button class=g>Guardar e ligar</button></form><script>"
@@ -88,15 +89,18 @@ static esp_err_t h_guardar(httpd_req_t *r)
     }
     c[n] = 0;
     cfg_t g = g_cfg;
-    char senha[65], cod[40];
+    char senha[65], cod[40], aberta[4];
     form_campo(c, "s", g.ssid, sizeof g.ssid);
     form_campo(c, "p", senha, sizeof senha);
     form_campo(c, "c", cod, sizeof cod);
+    form_campo(c, "a", aberta, sizeof aberta);
     httpd_resp_set_type(r, "text/html; charset=utf-8");
+    if (!aberta[0] && !senha[0] && (strcmp(g.ssid, g_cfg.ssid) || !g_cfg.senha[0]))   // antes a senha apagava-se sem avisar
+        return httpd_resp_sendstr(r, CAB "<h2>Falta a senha</h2><p>Escreva a senha do Wi-Fi, ou marque que a rede não tem senha.</p><a href=/>Voltar</a>");
     if (!g.ssid[0] || (senha[0] && strlen(senha) < 8) || !lista_guardar_codigo(cod))
         return httpd_resp_sendstr(r, CAB "<h2>Falta corrigir</h2><p>Confira o nome do Wi-Fi, a senha (8 letras ou mais) e o código do app (16 letras e números).</p><a href=/>Voltar</a>");
-    if (senha[0]) strcpy(g.senha, senha);
-    else if (strcmp(g.ssid, g_cfg.ssid)) g.senha[0] = 0;   // outra rede sem senha
+    if (aberta[0]) g.senha[0] = 0;
+    else if (senha[0]) strcpy(g.senha, senha);
     g_cfg = g;
     cfg_guardar();
     httpd_resp_sendstr(r, CAB "<h2>Guardado</h2><p>A telinha vai reiniciar. Ligue agora o hotspot do celular, em 2,4 GHz.</p>");

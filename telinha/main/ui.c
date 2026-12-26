@@ -624,7 +624,7 @@ static void atualizar(lv_timer_t *x)
 
     bool mau = false;
     switch (r.est) {
-    case R_SEM_WIFI: snprintf(t, sizeof t, "Procurando o Wi-Fi \"%s\". Ligue o hotspot do celular em 2,4 GHz.", g_cfg.ssid); mau = true; break;
+    case R_SEM_WIFI: mau = wifi_diz(t, sizeof t); break;
     case R_LISTA:    snprintf(t, sizeof t, "Baixando a lista do app..."); break;
     case R_LIGAR:    snprintf(t, sizeof t, "Ligando à rádio..."); break;
     case R_CARREGAR: snprintf(t, sizeof t, "Carregando o som..."); break;

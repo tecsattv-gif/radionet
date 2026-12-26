@@ -2,7 +2,7 @@
 
 Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flash, 8 MB de PSRAM, tela AXS15231B 320x480 com toque). O som sai no alto-falante ligado à própria tela. A ESP32-S3 não tem o Bluetooth clássico de que o rádio do caminhão precisa: para isso liga-se por fios à [plaquinha do Pioneer](../pioneer/README.md).
 
-- **Gravar:** `radionet-telinha-0.6.1.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
+- **Gravar:** `radionet-telinha-0.6.2.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
 - **Configurar:** Wi-Fi `RadioNet-Tela`, senha `radionet1`, página `http://192.168.4.1`: hotspot (2,4 GHz) e código da lista do app WebRádio. Para voltar aqui: Ajustes > Wi-Fi e código da lista, ou BOOT durante 3 s.
 - **Rádios:** a lista do app WebRádio (até 100), por http e https, em MP3, AAC e AAC+. HLS (`.m3u8`) fica de fora. Sem código toca uma rádio de teste.
 - **Busca na internet:** Rádios > Buscar na net. Escreve-se o nome ou o estilo, escolhe-se o país, e as rádios vêm do catálogo aberto [Radio Browser](https://www.radio-browser.info). Tocar numa põe-na a tocar; o botão **+ Guardar** põe-na na telinha (até 30, depois das do app) e o caixote do lixo tira-a, depois de perguntar. Se houver código da lista, as guardadas vão 20 s depois para a lista do app (`nuvem.c`) e aparecem no telefone quando ele sincronizar; a partir daí tiram-se no app.
@@ -17,6 +17,8 @@ Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flas
 - **Pinos:** tela CS 45, CLK 47, D0-D3 21/48/40/39, TE 38, luz 1; toque SDA 4, SCL 8; som BCLK 42, LRCLK 2, DATA 41; BOOT 0.
 - **Compilar:** ESP-IDF 5.5.4, `idf.py build` nesta pasta (sem acesso ao registo de componentes: copiar `lvgl` 8.3.11 e `esp_audio_codec` 2.7.0 para `components/` e usar `IDF_COMPONENT_MANAGER=0`), depois `esptool merge-bin -o radionet-telinha.bin @flash_args` em `build`. `fontes.sh` refaz as letras.
 - **Tela e toque:** `components/placa` vem do exemplo do fabricante (Espressif, Apache-2.0), pelo repositório NorthernMan54/JC3248W535EN.
+
+**0.6.2:** quando não liga ao Wi-Fi, a tela diz por que motivo, com o número do ESP-IDF: `[201]` não acha a rede (e quantas redes vê), `[15]`, `[202]` e `[204]` senha, `[210]` e `[211]` segurança, `[5]` hotspot cheio, `[2]` não respondeu. Antes dizia sempre "Ligue o hotspot", mesmo com a senha errada. Já não interrompe uma ligação a meio, procura em todos os canais (12 e 13 também) e liga ao sinal mais forte. Na página de configuração, mudar o nome da rede sem escrever a senha apagava a senha sem avisar: agora pede-a (há uma opção para redes sem senha). Mensagens testadas no PC e arranque em simulação; o Wi-Fi está por confirmar na placa.
 
 **0.6.1:** a atualização continua de onde parou se a internet cair (até 8 vezes) e Ajustes diz por que motivo não deu ("resposta 429", "sem ligação", "caiu nos 40%"...). Testado em simulação com um servidor que corta a ligação.
 
