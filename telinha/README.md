@@ -2,7 +2,7 @@
 
 Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flash, 8 MB de PSRAM, tela AXS15231B 320x480 com toque). O som sai no alto-falante ligado à própria tela. A ESP32-S3 não tem o Bluetooth clássico de que o rádio do caminhão precisa: para isso liga-se por fios à [plaquinha do Pioneer](../pioneer/README.md).
 
-- **Gravar:** `radionet-telinha-0.6.0.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
+- **Gravar:** `radionet-telinha-0.6.1.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
 - **Configurar:** Wi-Fi `RadioNet-Tela`, senha `radionet1`, página `http://192.168.4.1`: hotspot (2,4 GHz) e código da lista do app WebRádio. Para voltar aqui: Ajustes > Wi-Fi e código da lista, ou BOOT durante 3 s.
 - **Rádios:** a lista do app WebRádio (até 100), por http e https, em MP3, AAC e AAC+. HLS (`.m3u8`) fica de fora. Sem código toca uma rádio de teste.
 - **Busca na internet:** Rádios > Buscar na net. Escreve-se o nome ou o estilo, escolhe-se o país, e as rádios vêm do catálogo aberto [Radio Browser](https://www.radio-browser.info). Tocar numa põe-na a tocar; o botão **+ Guardar** põe-na na telinha (até 30, depois das do app) e o caixote do lixo tira-a, depois de perguntar. Se houver código da lista, as guardadas vão 20 s depois para a lista do app (`nuvem.c`) e aparecem no telefone quando ele sincronizar; a partir daí tiram-se no app.
@@ -18,7 +18,9 @@ Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flas
 - **Compilar:** ESP-IDF 5.5.4, `idf.py build` nesta pasta (sem acesso ao registo de componentes: copiar `lvgl` 8.3.11 e `esp_audio_codec` 2.7.0 para `components/` e usar `IDF_COMPONENT_MANAGER=0`), depois `esptool merge-bin -o radionet-telinha.bin @flash_args` em `build`. `fontes.sh` refaz as letras.
 - **Tela e toque:** `components/placa` vem do exemplo do fabricante (Espressif, Apache-2.0), pelo repositório NorthernMan54/JC3248W535EN.
 
-**0.6.0:** girar a tela nas quatro posições; na busca, um texto comprido mostra o fim. Testado no PC com o envio da imagem e o toque verdadeiros, e em simulação (QEMU, com tela e toque de mentira): 20 voltas seguidas sem reiniciar nem gastar memória, e a posição guardada ao desligar. Por confirmar na placa: a rapidez da tela deitada e o som sem cortes nessa posição.
+**0.6.1:** a atualização continua de onde parou se a internet cair (até 8 vezes) e Ajustes diz por que motivo não deu ("resposta 429", "sem ligação", "caiu nos 40%"...). Testado em simulação com um servidor que corta a ligação.
+
+**0.6.0:** girar a tela nas quatro posições; na busca, um texto comprido mostra o fim. Testado no PC com o envio da imagem e o toque verdadeiros, e em simulação (QEMU, com tela e toque de mentira): 20 voltas seguidas sem reiniciar nem gastar memória, e a posição guardada ao desligar. Confirmado na placa: a tela deitada sai direita, com a rádio a tocar no Pioneer.
 
 **0.5.0:** (confirmado na placa: a rádio guardada aparece no telefone) as rádios guardadas na telinha passam para a lista do app. Testado em simulação com um servidor que imita o Firestore: erro 500, lista mudada ao mesmo tempo, resposta cortada, telefone a mandar por cima uma lista antiga, rádios tiradas no telefone. Por confirmar com o Firestore verdadeiro.
 
