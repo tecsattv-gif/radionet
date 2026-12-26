@@ -67,14 +67,11 @@ int wifi_sinal(void)
 
 static volatile int s_motivo, s_redes = -1;   // motivo da última falha; redes à vista
 static volatile int s_sinal, s_canal;         // do hotspot, na última procura; sinal 0 = não visto
-// Quando o hotspot é visto mas não responde, cada tentativa usa outra maneira de transmitir:
-// placas com a antena mal acertada distorcem o sinal na força máxima e só ligam com menos.
-static const struct { int8_t dbm; bool simples; } MODOS[] = {{19, false}, {15, false}, {11, false}, {8, false}, {19, true}, {11, true}};
-#define N_MODOS (int)(sizeof MODOS / sizeof *MODOS)
-static int s_modo;
 static volatile bool s_a_ligar;               // à espera da resposta do hotspot
 
 int wifi_motivo(void) { return s_motivo; }
+
+static unsigned livre_kb(void) { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) / 1024; }
 
 // Cabe em duas linhas da tela (cerca de 50 letras). O número vai sempre, para se saber o caso exato.
 bool wifi_diz(char *o, size_t n)
@@ -107,16 +104,9 @@ bool wifi_diz(char *o, size_t n)
     default:
     fraco:
         if (!s_sinal) snprintf(o, n, "[%d] O hotspot foi visto, mas não respondeu.", m);
-        else snprintf(o, n, "[%d] Não responde. Sinal %d, canal %d, força %d%s.", m, s_sinal, s_canal, MODOS[s_modo].dbm, MODOS[s_modo].simples ? "g" : "");
+        else snprintf(o, n, "[%d] Não responde. Sinal %d, canal %d, memória %u kB.", m, s_sinal, s_canal, livre_kb());
     }
     return true;
-}
-
-static void modo_por(int i)
-{
-    s_modo = i >= 0 && i < N_MODOS ? i : 0;
-    esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | (MODOS[s_modo].simples ? 0 : WIFI_PROTOCOL_11N));
-    esp_wifi_set_max_tx_power(MODOS[s_modo].dbm * 4);   // em quartos de dBm
 }
 
 // Vê que redes há e com que força chega a nossa.
@@ -125,7 +115,7 @@ static void procurar(void)
     uint16_t n = 0, k = 20;
     if (esp_wifi_scan_start(NULL, true) != ESP_OK) return;
     esp_wifi_scan_get_ap_num(&n);
-    wifi_ap_record_t *v = calloc(k, sizeof *v);
+    wifi_ap_record_t *v = heap_caps_calloc(k, sizeof *v, MALLOC_CAP_SPIRAM);
     int sinal = 0, canal = 0;
     if (v && esp_wifi_scan_get_ap_records(&k, v) == ESP_OK) {
         for (int i = 0; i < k; i++)
@@ -210,6 +200,8 @@ void app_main(void)
         ui_brilho(num_ler("brilho", 80));
     }
 
+    ESP_LOGI(TAG, "memória interna antes do Wi-Fi: %u (maior bloco %u)", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
     esp_netif_create_default_wifi_sta();
     if (config) esp_netif_create_default_wifi_ap();
     wifi_init_config_t w = WIFI_INIT_CONFIG_DEFAULT();
@@ -231,7 +223,6 @@ void app_main(void)
         esp_wifi_set_config(WIFI_IF_STA, &s);
         ESP_ERROR_CHECK(esp_wifi_start());
         esp_wifi_set_ps(WIFI_PS_NONE);
-        modo_por(num_ler("modo", 0));   // o que funcionou da última vez
         wifi_ligar();
         esp_sntp_config_t sn = ESP_NETIF_SNTP_DEFAULT_CONFIG_MULTIPLE(2, ESP_SNTP_SERVER_LIST("pool.ntp.org", "time.google.com"));
         esp_netif_sntp_init(&sn);   // acerta a hora quando houver internet
@@ -247,16 +238,12 @@ void app_main(void)
         if (viva < 100 && ++viva == 100) esp_ota_mark_app_valid_cancel_rollback();   // 10 s a funcionar: este programa fica
         if (++dec < 10 || config) continue;
         dec = 0;
-        if (g_wifi) {
-            tent = 0;
-            if (num_ler("modo", 0) != s_modo) { num_gravar("modo", s_modo); ESP_LOGI(TAG, "ligou com força %d", MODOS[s_modo].dbm); }
-        }
+        if (g_wifi) tent = 0;
         else if (s_a_ligar) {                                 // não interromper uma ligação a meio
             if (++tent >= 25) { tent = 0; s_a_ligar = false; esp_wifi_disconnect(); }
         } else if (++tent >= 3) {
             tent = 0;
             procurar();
-            if (s_sinal && s_motivo != WIFI_REASON_NO_AP_FOUND) modo_por((s_modo + 1) % N_MODOS);
             wifi_ligar();
         }
         if (++seg % 5 == 0) {
