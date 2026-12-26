@@ -2,7 +2,7 @@
 
 Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flash, 8 MB de PSRAM, tela AXS15231B 320x480 com toque). O som sai no alto-falante ligado à própria tela. A ESP32-S3 não tem o Bluetooth clássico de que o rádio do caminhão precisa: para isso liga-se por fios à [plaquinha do Pioneer](../pioneer/README.md).
 
-- **Gravar:** `radionet-telinha-0.7.0.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
+- **Gravar:** `radionet-telinha-0.7.1.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
 - **Configurar:** Wi-Fi `RadioNet-Tela`, senha `radionet1`, página `http://192.168.4.1`: hotspot (2,4 GHz) e código da lista do app WebRádio. Para voltar aqui: Ajustes > Wi-Fi e código da lista, ou BOOT durante 3 s.
 - **Rádios:** a lista do app WebRádio (até 100), por http e https, em MP3, AAC e AAC+. HLS (`.m3u8`) fica de fora. Sem código toca uma rádio de teste.
 - **Busca na internet:** Rádios > Buscar na net. Escreve-se o nome ou o estilo, escolhe-se o país, e as rádios vêm do catálogo aberto [Radio Browser](https://www.radio-browser.info). Tocar numa põe-na a tocar; o botão **+ Guardar** põe-na na telinha (até 30, depois das do app) e o caixote do lixo tira-a, depois de perguntar. Se houver código da lista, as guardadas vão 20 s depois para a lista do app (`nuvem.c`) e aparecem no telefone quando ele sincronizar; a partir daí tiram-se no app.
@@ -12,6 +12,7 @@ Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flas
 - **Equalizador:** 5 bandas (100 Hz a 10 kHz, -10 a +10 dB) e 6 ajustes prontos, guardados. Um limitador evita a distorção ao reforçar.
 - **Cores:** Ajustes > Tela e cores: 8 cores, 4 fundos e o brilho.
 - **Abertura:** animação de 4 s ao ligar (`abertura.c`): um dial antigo que acende, o ponteiro corre e para no lugar da rádio escolhida na lista, o chiado vira onda e o nome acende. Usa a cor e o fundo escolhidos e a posição da tela (em pé, deitada e ao contrário). Um toque salta-a. O Wi-Fi e a rádio arrancam ao mesmo tempo, por isso não atrasa nada. `abertura.py` refaz as letras do nome (Yellowtail, Apache 2.0).
+- **Gráfico do som (analisador de espectro):** tocar nele troca as cores: verde, amarelo e vermelho (de origem), arco-íris, ou a cor da tela. Fica guardado.
 - **Girar a tela:** Ajustes > Tela e cores > Girar a tela. Cada toque dá um quarto de volta: em pé, deitada, em pé ao contrário, deitada ao contrário. Fica guardado. As telas têm uma arrumação própria para 480x320 (em `ui.c`, `D(em pé, deitada)`); a imagem é girada ao enviar (`lv_port.c`) e o toque em `esp_bsp.c`.
 - **Saída do som:** com a plaquinha ligada ao Pioneer o som vai para lá, em estéreo; senão sai no alto-falante. Cada saída tem o seu volume. Em Ajustes dá para escolher só o alto-falante.
 - **Alto-falante:** conector de 2 pinos do lado do conector de 8 pinos, o mais perto do USB. O outro conector de 2 pinos, ao lado do furinho, é da **bateria**: não ligar lá o alto-falante.
@@ -19,6 +20,8 @@ Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flas
 - **Compilar:** ESP-IDF 5.5.4, `idf.py build` nesta pasta (sem acesso ao registo de componentes: copiar `lvgl` 8.3.11 e `esp_audio_codec` 2.7.0 para `components/` e usar `IDF_COMPONENT_MANAGER=0`), depois `esptool merge-bin -o radionet-telinha.bin @flash_args` em `build`. `fontes.sh` refaz as letras.
 - **Se o toque ficar preso** (só a barra de brilho mexe, os botões não respondem): tirar a telinha da energia 10 s e ligar sem encostar na tela. Reiniciar pode não bastar, porque o sensor continua alimentado.
 - **Tela e toque:** `components/placa` vem do exemplo do fabricante (Espressif, Apache-2.0), pelo repositório NorthernMan54/JC3248W535EN.
+
+**0.7.1:** gráfico do som colorido, com três estilos. Testado no PC em pé e deitado. Por confirmar na placa.
 
 **0.7.0:** abertura animada. Testada no PC em pé e deitada, com e sem lista, e o arranque em simulação. Confirmado na placa: a atualização pelo Wi-Fi e a abertura ao ligar.
 

@@ -210,6 +210,21 @@ static void c_tirar(lv_event_t *e)
 }
 
 // ------------------------------------------------------------ barras do som
+// Tocar no gráfico troca as cores: luzes de aparelhagem, arco-íris ou a cor da tela.
+enum { B_LUZES, B_ARCO, B_COR, B_ESTILOS };
+static int i_barras;
+
+static void c_barras(lv_event_t *e)
+{
+    static const char *const n[] = {"verde, amarelo e vermelho", "arco-íris", "a cor da tela"};
+    char t[60];
+    i_barras = (i_barras + 1) % B_ESTILOS;
+    num_gravar("barras", i_barras);
+    snprintf(t, sizeof t, "Gráfico: %s", n[i_barras]);
+    avisar(t);
+    lv_obj_invalidate(esp);
+}
+
 static void c_desenhar(lv_event_t *e)
 {
     lv_draw_ctx_t *dc = lv_event_get_draw_ctx(e);
@@ -224,7 +239,20 @@ static void c_desenhar(lv_event_t *e)
         d.bg_color = COR;
         a.y2 = c.y2;
         a.y1 = c.y2 - 2 - alt[i] * (h - 6) / 100;
-        lv_draw_rect(dc, &d, &a);
+        if (i_barras == B_LUZES) {   // quadradinhos: verde em baixo, amarelo e vermelho no alto
+            const int topo = a.y1;
+            d.radius = 0;
+            for (int y = c.y2; y >= topo + 1 || y == c.y2; y -= 6) {
+                int f = (c.y2 - y) * 100 / h;
+                d.bg_color = lv_color_hex(f < 50 ? 0x22D45A : f < 62 ? 0x9BE02A : f < 74 ? 0xFFD21F : f < 84 ? 0xFF9A1F : 0xFF3B30);
+                a.y2 = y;
+                a.y1 = LV_MAX(y - 4, topo);
+                lv_draw_rect(dc, &d, &a);
+            }
+        } else {
+            if (i_barras == B_ARCO) d.bg_color = lv_color_hsv_to_rgb(i * 300 / (BARRAS - 1), 82, 100);
+            lv_draw_rect(dc, &d, &a);
+        }
         if (pico[i] > 3) {   // tracinho que cai devagar
             d.bg_color = TEXTO;
             a.y1 = c.y2 - 5 - pico[i] * (h - 6) / 100;
@@ -708,7 +736,8 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     lv_obj_remove_style_all(esp);
     lv_obj_set_pos(esp, D(18, 324), D(226, 66));
     lv_obj_set_size(esp, D(284, 142), D(70, 136));
-    lv_obj_clear_flag(esp, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(esp, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(esp, c_barras, LV_EVENT_CLICKED, NULL);
     lv_obj_add_event_cb(esp, c_desenhar, LV_EVENT_DRAW_MAIN, NULL);
 
     botao(t_tocar, 16, D(308, 212), D(88, 92), D(64, 50), &rn_28, LV_SYMBOL_PREV, false, c_ant);
@@ -776,6 +805,8 @@ static void ler_cores(void)
     i_fundo = num_ler("fundo", 0);
     if (i_cor < 0 || i_cor > 7) i_cor = 0;
     if (i_fundo < 0 || i_fundo > 3) i_fundo = 0;
+    i_barras = num_ler("barras", B_LUZES);
+    if (i_barras < 0 || i_barras >= B_ESTILOS) i_barras = B_LUZES;
 }
 
 void ui_iniciar(void)
