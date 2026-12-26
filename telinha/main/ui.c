@@ -241,10 +241,12 @@ static void c_desenhar(lv_event_t *e)
         a.y1 = c.y2 - 2 - alt[i] * (h - 6) / 100;
         if (i_barras == B_LUZES) {   // quadradinhos: verde em baixo, amarelo e vermelho no alto
             const int topo = a.y1;
+            // a música anda quase sempre a meia altura: as cores quentes começam cedo
+            static const uint32_t cs[] = {0x22D45A, 0x7FDD2E, 0xC8E020, 0xFFD21F, 0xFFB01F, 0xFF8A1F, 0xFF5F26, 0xFF3B30};
             d.radius = 0;
             for (int y = c.y2; y >= topo + 1 || y == c.y2; y -= 6) {
                 int f = (c.y2 - y) * 100 / h;
-                d.bg_color = lv_color_hex(f < 50 ? 0x22D45A : f < 62 ? 0x9BE02A : f < 74 ? 0xFFD21F : f < 84 ? 0xFF9A1F : 0xFF3B30);
+                d.bg_color = lv_color_hex(cs[f < 22 ? 0 : LV_MIN((f - 22) / 8 + 1, 7)]);
                 a.y2 = y;
                 a.y1 = LV_MAX(y - 4, topo);
                 lv_draw_rect(dc, &d, &a);
