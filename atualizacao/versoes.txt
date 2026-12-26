@@ -1,2 +1,2 @@
-telinha 0.6.4
+telinha 0.7.0
 plaquinha 0.4.1
