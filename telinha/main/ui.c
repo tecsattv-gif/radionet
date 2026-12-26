@@ -4,6 +4,7 @@
 #include <string.h>
 #include "lvgl.h"
 #include "dsp.h"
+#include "abertura.h"
 
 LV_FONT_DECLARE(rn_16);
 LV_FONT_DECLARE(rn_20);
@@ -781,6 +782,7 @@ void ui_iniciar(void)
 {
     ler_cores();
     montar(false);
+    abertura(COR, FUNDO, t_tocar);
     lv_timer_create(atualizar, 300, NULL);
     lv_timer_create(barras, 60, NULL);
 }
