@@ -265,7 +265,7 @@ static void c_desenhar(lv_event_t *e)
             d.radius = 0;
             for (int y = c.y2; y >= topo + 1 || y == c.y2; y -= 6) {
                 int f = (c.y2 - y) * 100 / h;
-                d.bg_color = lv_color_hex(cs[f < 22 ? 0 : LV_MIN((f - 22) / 8 + 1, 7)]);
+                d.bg_color = lv_color_hex(cs[f < 12 ? 0 : LV_MIN((f - 12) / 6 + 1, 7)]);
                 a.y2 = y;
                 a.y1 = LV_MAX(y - 4, topo);
                 lv_draw_rect(dc, &d, &a);
