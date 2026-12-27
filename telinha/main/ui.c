@@ -304,8 +304,10 @@ static void barras(lv_timer_t *x)
 }
 
 // ------------------------------------------------------------ equalizador
+static int8_t eq_v[EQ_N];
 static void eq_por(int i, int v, bool guardar)
 {
+    eq_v[i] = v;
     char t[8], k[5] = {'e', 'q', (char)('0' + i)};
     dsp_eq(i, v);
     snprintf(t, sizeof t, v > 0 ? "+%d" : "%d", v);
@@ -319,12 +321,25 @@ static void c_eq(lv_event_t *e)
     eq_por(i, lv_slider_get_value(s_eq[i]), lv_event_get_code(e) == LV_EVENT_RELEASED);
 }
 
-static void c_pronto(lv_event_t *e)
+void ui_eq_ler(int8_t v[EQ_N]) { memcpy(v, eq_v, EQ_N); }
+void ui_eq(int i, int v, bool guardar)
+{
+    if (i < 0 || i >= EQ_N) return;
+    v = LV_CLAMP(-10, v, 10);
+    ui_prender(true);
+    if (!lv_slider_is_dragged(s_eq[i])) lv_slider_set_value(s_eq[i], v, LV_ANIM_OFF);
+    eq_por(i, v, guardar);
+    ui_prender(false);
+}
+
+static void pronto(int n)
 {
     static const int8_t g[6][EQ_N] = {{0, 0, 0, 0, 0}, {3, 1, 2, 4, 3}, {-6, -1, 4, 5, 0}, {8, 5, 0, 0, 1}, {0, 0, 0, 4, 8}, {4, 1, -2, -5, -8}};
-    int n = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_target(e));
+    if (n < 0 || n > 5) return;
     for (int i = 0; i < EQ_N; i++) { lv_slider_set_value(s_eq[i], g[n][i], LV_ANIM_OFF); eq_por(i, g[n][i], true); }
 }
+void ui_eq_pronto(int n) { ui_prender(true); pronto(n); ui_prender(false); }
+static void c_pronto(lv_event_t *e) { pronto((int)(intptr_t)lv_obj_get_user_data(lv_event_get_target(e))); }
 static void c_tela_eq(lv_event_t *e) { ir(t_eq); }
 
 static void tela_eq(void)
@@ -934,6 +949,63 @@ static void tela_redes(void)
     por_senha();
 }
 
+// ------------------------------------------------------------ controle pelo telefone
+static lv_obj_t *t_ctl, *qr_ctl, *l_ctl, *l_ctl_ip, *l_ctl_cod, *l_ctl_b;
+static char qr_txt[48];
+static void ver_ctl(void)
+{
+    char ip[20] = "", c[7], t[48] = "";
+    bool sim = controle_ligado(), ha = sim && controle_ip(ip, sizeof ip);
+    controle_codigo(c);
+    if (ha) snprintf(t, sizeof t, "http://%s/#%s", ip, c);
+    if (strcmp(t, qr_txt)) {
+        strcpy(qr_txt, t);
+        if (ha) lv_qrcode_update(qr_ctl, t, strlen(t));
+    }
+    if (ha) lv_obj_clear_flag(qr_ctl, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(qr_ctl, LV_OBJ_FLAG_HIDDEN);
+    por(l_ctl, !sim ? "Desligado. Ligue para comandar a rádio pelo telefone." : !ha ? "À espera do Wi-Fi..." : "Com o telefone na mesma rede, aponte a câmera ao código.");
+    snprintf(t, sizeof t, ha ? "http://%s" : "", ip);
+    por(l_ctl_ip, t);
+    snprintf(t, sizeof t, ha ? "Código: %s" : "", c);
+    por(l_ctl_cod, t);
+    por(l_ctl_b, sim ? "Desligar" : "Ligar");
+}
+static void c_ctl(lv_event_t *e) { controle_ligar(!controle_ligado()); ver_ctl(); }
+static void c_ctl_novo_sim(lv_event_t *e) { c_nao(e); controle_novo_codigo(); ver_ctl(); }
+static void c_ctl_novo(lv_event_t *e) { perguntar(t_ctl, "Trocar o código? Os telefones que já entraram têm de ler o novo.", "Mudar", c_ctl_novo_sim); }
+static void c_ver_ctl(lv_event_t *e)
+{
+    if (controle_novo()) controle_ligar(true);   // da primeira vez que se abre
+    ver_ctl();
+    ir(t_ctl);
+}
+static void c_sair_ctl(lv_event_t *e) { c_nao(e); ir(t_def); }
+
+static void tela_ctl(void)
+{
+    t_ctl = tela();
+    botao(t_ctl, 8, 4, 120, 46, &rn_20, LV_SYMBOL_LEFT " Voltar", false, c_sair_ctl);
+    lv_obj_t *l = texto(t_ctl, &rn_20, TEXTO, "Telefone");
+    lv_obj_align(l, LV_ALIGN_TOP_RIGHT, -16, 15);
+    l_ctl = texto(t_ctl, &rn_16, SUAVE, "");
+    lv_label_set_long_mode(l_ctl, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(l_ctl, D(288, 232));
+    lv_obj_set_pos(l_ctl, 16, D(62, 66));
+    qr_txt[0] = 0;
+    qr_ctl = lv_qrcode_create(t_ctl, D(200, 190), lv_color_black(), lv_color_white());
+    lv_obj_set_style_border_color(qr_ctl, lv_color_white(), 0);
+    lv_obj_set_style_border_width(qr_ctl, 12, 0);
+    lv_obj_align(qr_ctl, D(LV_ALIGN_TOP_MID, LV_ALIGN_TOP_RIGHT), D(0, -8), D(110, 58));
+    lv_obj_add_flag(qr_ctl, LV_OBJ_FLAG_HIDDEN);
+    l_ctl_ip = texto(t_ctl, &rn_20, TEXTO, "");
+    lv_obj_set_pos(l_ctl_ip, 16, D(344, 150));
+    l_ctl_cod = texto(t_ctl, &rn_20, COR, "");
+    lv_obj_set_pos(l_ctl_cod, 16, D(374, 182));
+    lv_obj_t *b = botao(t_ctl, 16, D(414, 266), D(140, 112), 50, &rn_20, "", false, c_ctl);
+    l_ctl_b = lv_obj_get_child(b, 0);
+    botao(t_ctl, D(164, 136), D(414, 266), D(140, 112), 50, &rn_16, "Novo código", false, c_ctl_novo);
+}
+
 // ------------------------------------------------------------ de 300 em 300 ms
 static void atualizar(lv_timer_t *x)
 {
@@ -945,6 +1017,7 @@ static void atualizar(lv_timer_t *x)
         v_lista = r.versao_lista;
         v_fav = fav_versao();
         fav_idx = -2;
+        por_so();   // o filtro também muda pelo telefone
         encher_lista(r.n, r.idx);
         lv_obj_update_layout(cx_lista);
         lv_obj_scroll_to_y(cx_lista, y, LV_ANIM_OFF);
@@ -976,6 +1049,7 @@ static void atualizar(lv_timer_t *x)
     if (bv != v_busca) { v_busca = bv; encher_busca(bs, bn); }
 
     if (lv_scr_act() == t_redes) ver_redes();
+    if (lv_scr_act() == t_ctl) ver_ctl();
 
     int h, m, ds, d, me;
     if (hora_ler(&h, &m, &ds, &d, &me)) {
@@ -1008,7 +1082,7 @@ static void atualizar(lv_timer_t *x)
     por(l_play, radio_a_tocar() ? LV_SYMBOL_STOP : LV_SYMBOL_PLAY);
 
     int s = wifi_sinal() + (lig_bluetooth() ? 10 : 0);
-    if (lig_ativa() != bt_ant) {   // cada saída tem o seu volume
+    if (lig_ativa() != bt_ant || (!lv_slider_is_dragged(s_vol) && lv_slider_get_value(s_vol) != radio_volume_atual())) {   // cada saída tem o seu volume; e muda pelo telefone
         bt_ant = lig_ativa();
         lv_slider_set_value(s_vol, radio_volume_atual(), LV_ANIM_OFF);
         por_vol(radio_volume_atual());
@@ -1041,7 +1115,7 @@ static void atualizar(lv_timer_t *x)
 static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
 {
     deitada = lv_disp_get_hor_res(NULL) > lv_disp_get_ver_res(NULL);
-    lv_obj_t *velhas[8] = {t_tocar, t_lista, t_def, t_eq, t_cor, t_busca, t_redes, t_senha};
+    lv_obj_t *velhas[9] = {t_tocar, t_lista, t_def, t_eq, t_cor, t_busca, t_redes, t_senha, t_ctl};
     v_lista = ~0u;
     marcada = era_mau = wifi_ant = guardar_ant = fav_ant = -1;
     fav_idx = -2;
@@ -1125,7 +1199,8 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     l_prog = lv_obj_get_child(b, 0);
     botao(t_def, 16, D(258, 230), D(110, 100), D(44, 40), &rn_20, LV_SYMBOL_WIFI "  Wi-Fi", false, c_ver_wifi);
     botao(t_def, D(134, 124), D(258, 230), D(170, 156), D(44, 40), &rn_20, LV_SYMBOL_BLUETOOTH "  Bluetooth", false, c_ver_bt);
-    botao(t_def, 16, D(308, 274), D(288, 264), D(44, 40), &rn_20, "Código da lista", false, c_wifi);
+    botao(t_def, 16, D(308, 274), D(110, 100), D(44, 40), &rn_20, "Telefone", false, c_ver_ctl);
+    botao(t_def, D(134, 124), D(308, 274), D(170, 156), D(44, 40), &rn_20, D("Código da lista", "Cód. da lista"), false, c_wifi);
     l_def = texto(t_def, &rn_16, SUAVE, "");
     lv_obj_set_width(l_def, D(288, 176));
     lv_obj_set_pos(l_def, D(16, 292), D(358, 58));
@@ -1142,9 +1217,10 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
 
     tela_cor();
     tela_redes();
+    tela_ctl();
     atualizar(NULL);
     lv_scr_load(nas_cores ? t_cor : t_tocar);
-    for (int i = 0; i < 8; i++) if (velhas[i]) lv_obj_del(velhas[i]);
+    for (int i = 0; i < 9; i++) if (velhas[i]) lv_obj_del(velhas[i]);
 }
 
 static void ler_cores(void)

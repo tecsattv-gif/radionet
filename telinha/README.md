@@ -2,8 +2,9 @@
 
 Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flash, 8 MB de PSRAM, tela AXS15231B 320x480 com toque). O som sai no alto-falante ligado à própria tela. A ESP32-S3 não tem o Bluetooth clássico de que o rádio do caminhão precisa: para isso liga-se por fios à [plaquinha do Pioneer](../pioneer/README.md).
 
-- **Gravar:** `radionet-telinha-0.10.0.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
+- **Gravar:** `radionet-telinha-0.11.0.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
 - **Configurar:** Wi-Fi `RadioNet-Tela`, senha `radionet1`, página `http://192.168.4.1`: hotspot (2,4 GHz) e código da lista do app WebRádio. Para voltar aqui: Ajustes > Código da lista, ou BOOT durante 3 s.
+- **Controle pelo telefone:** Ajustes > Telefone mostra um QR code; com o telefone na mesma rede (hotspot ou Wi-Fi), abre no navegador uma página para trocar de rádio, tocar e parar, volume, equalizador e favoritas (`controle.c`, `controle.html`). Só entra quem tem o código de 6 letras; "Novo código" tira o acesso a quem já entrou. Só liga depois de se abrir essa tela a primeira vez, e pode desligar-se lá. É http na rede local, não funciona de fora dela nem em redes que isolam os aparelhos (alguns Wi-Fi públicos). Ordens: `GET /e` (estado), `GET /l` (lista), `POST /o?x=ordem&v=valor&b=banda&l=lista`, com o cabeçalho `X-Codigo`.
 - **Wi-Fi na tela:** Ajustes > Wi-Fi procura as redes de 2,4 GHz; toca-se numa e escreve-se a senha ali mesmo (`redes.c`). A rede nova só fica guardada se der endereço; com a senha errada ou sem resposta (3 falhas ou 40 s) volta sozinha à anterior e diz porquê. Guarda as senhas das últimas 5 redes. Redes WEP e de empresa não aparecem.
 - **Bluetooth na tela:** Ajustes > Bluetooth pede à plaquinha (0.5.0 ou mais nova) que procure aparelhos; toca-se num para passar o som para ele. Se não aceitar (3 tentativas ou 45 s), volta ao anterior. Os já emparelhados aparecem sempre. Durante a procura o som pode falhar.
 - **Rádios:** a lista do app WebRádio (até 100), por http e https, em MP3, AAC e AAC+. HLS (`.m3u8`) fica de fora. Sem código toca uma rádio de teste.
@@ -24,6 +25,8 @@ Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flas
 - **Compilar:** ESP-IDF 5.5.4, `idf.py build` nesta pasta (sem acesso ao registo de componentes: copiar `lvgl` 8.3.11 e `esp_audio_codec` 2.7.0 para `components/` e usar `IDF_COMPONENT_MANAGER=0`), depois `esptool merge-bin -o radionet-telinha.bin @flash_args` em `build`. `fontes.sh` refaz as letras.
 - **Toque fantasma:** o sensor às vezes sente um dedo que não está lá, sempre no mesmo ponto, e os botões deixam de responder. Desde a 0.7.2, um toque parado 3 s no mesmo ponto é ignorado (`components/placa/toque.c`) e o resto da tela continua a funcionar. Se mesmo assim ficar preso: tirar da energia 10 s e ligar sem encostar na tela.
 - **Tela e toque:** `components/placa` vem do exemplo do fabricante (Espressif, Apache-2.0), pelo repositório NorthernMan54/JC3248W535EN.
+
+**0.11.0:** controle pelo telefone, no navegador, com QR code e código de acesso. Testado com o programa em simulação (QEMU) comandado por um navegador Chrome, com a rádio a tocar: sem cortes nem perda de memória. Por confirmar na placa.
 
 **0.10.0:** procurar e escolher o Wi-Fi e o Bluetooth em Ajustes. Telas testadas no PC, em pé e deitadas; troca de rede testada com um Wi-Fi de mentira; Bluetooth testado com as duas placas em simulação e um Bluetooth de mentira. Confirmado nas placas (27 dez 2026): liga bem ao Wi-Fi e ao Bluetooth e não trava.
 

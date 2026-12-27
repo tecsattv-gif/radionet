@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSAO     "0.10.0"
+#define VERSAO     "0.11.0"
 #define URL_PADRAO "http://centova5.transmissaodigital.com:8110/"   // Studio Souto Sertanejo Raiz
 #define AP_NOME    "RadioNet-Tela"
 #define AP_SENHA   "radionet1"
@@ -154,10 +154,24 @@ bool atualizar_pronta(void);       // só falta reiniciar
 void atualizar_reiniciar(void);
 bool atualizar_diz(char *o, size_t n);   // true se está a fazer alguma coisa ou há versão pronta
 
+// controle.c: a telinha comandada pelo navegador do telefone, na mesma rede
+void controle_iniciar(void);
+void controle_passo(void);               // de 100 em 100 ms, na tarefa principal
+bool controle_ligado(void);
+void controle_ligar(bool sim);
+bool controle_novo(void);                // nunca se ligou nem desligou
+void controle_codigo(char o[7]);
+void controle_novo_codigo(void);         // os telefones que entraram com o antigo deixam de poder
+bool controle_ip(char *o, size_t n);
+
 // config_web.c
 void config_web_iniciar(void);
 // ui.c
 void ui_iniciar(void);             // com o LVGL preso
 void ui_config(void);              // tela do modo de configuração
 void ui_girar(int r);              // em main.c: 0 em pé, 1 deitada, 2 e 3 as mesmas ao contrário
+void ui_eq(int banda, int v, bool guardar);   // de outra tarefa: mexe também nas barras da tela
+void ui_eq_pronto(int n);          // 0 Normal ... 5 Noite
+void ui_eq_ler(int8_t v[5]);
+void ui_prender(bool sim);         // em main.c: o LVGL
 void ui_brilho(int v);             // em main.c: luz da tela, 10 a 100
