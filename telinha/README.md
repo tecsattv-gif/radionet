@@ -25,7 +25,7 @@ Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flas
 - **Toque fantasma:** o sensor às vezes sente um dedo que não está lá, sempre no mesmo ponto, e os botões deixam de responder. Desde a 0.7.2, um toque parado 3 s no mesmo ponto é ignorado (`components/placa/toque.c`) e o resto da tela continua a funcionar. Se mesmo assim ficar preso: tirar da energia 10 s e ligar sem encostar na tela.
 - **Tela e toque:** `components/placa` vem do exemplo do fabricante (Espressif, Apache-2.0), pelo repositório NorthernMan54/JC3248W535EN.
 
-**0.10.0:** procurar e escolher o Wi-Fi e o Bluetooth em Ajustes. Telas testadas no PC, em pé e deitadas; troca de rede testada com um Wi-Fi de mentira; Bluetooth testado com as duas placas em simulação e um Bluetooth de mentira. Por confirmar nas placas: a procura verdadeira e o som durante ela.
+**0.10.0:** procurar e escolher o Wi-Fi e o Bluetooth em Ajustes. Telas testadas no PC, em pé e deitadas; troca de rede testada com um Wi-Fi de mentira; Bluetooth testado com as duas placas em simulação e um Bluetooth de mentira. Confirmado nas placas (27 dez 2026): liga bem ao Wi-Fi e ao Bluetooth e não trava.
 
 **0.9.1:** no gráfico, as cores quentes começam ainda mais em baixo (amarelo a 24% da altura, laranja a 36%, vermelho a 48%). Testado no PC. Por confirmar na placa.
 

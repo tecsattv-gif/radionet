@@ -13,7 +13,7 @@ Programa para uma **ESP32 comum** (a do CP2102), que recebe da [telinha](../teli
 - **Ligação:** série a 3 Mbit/s, blocos de 256 quadros com verificação (`../fio`). É a plaquinha que pede os blocos, ao ritmo do Bluetooth.
 - **Compilar:** como o programa principal (precisa dos dois patches do ESP-IDF), nesta pasta.
 
-**0.5.0:** procura de aparelhos Bluetooth e escolha pela telinha, com volta ao anterior se o novo não aceitar. Testada em simulação, ligada à telinha, com um Bluetooth de mentira. Por confirmar na placa.
+**0.5.0:** procura de aparelhos Bluetooth e escolha pela telinha, com volta ao anterior se o novo não aceitar. Testada em simulação, ligada à telinha, com um Bluetooth de mentira. Confirmada na placa (27 dez 2026).
 
 **0.4.1:** igual à 0.4.0; serve para confirmar nas placas a atualização pelos fios.
 
