@@ -8,6 +8,7 @@
 #include "driver/uart.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -27,6 +28,14 @@ static volatile uint32_t s_fconta;
 static uint16_t s_num = 1;
 static uint32_t s_esperas;
 static EXT_RAM_BSS_ATTR fio_t s_f;
+
+// aparelhos Bluetooth vistos pela plaquinha
+static EXT_RAM_BSS_ATTR aparelho_t s_ap[16];
+static volatile int s_ap_n, s_ap_sit, s_ap_faltam;
+static volatile unsigned s_ap_v = 1;
+static uint8_t s_ped[50];              // ordem por confirmar: pedido, ordem, ...
+static volatile int s_ped_n;           // tamanho; 0 = nenhuma
+static uint8_t s_ped_num;
 
 bool lig_ha(void) { return s_viu && esp_timer_get_time() - s_viu < 500000; }
 bool lig_ativa(void) { return lig_ha() && (s_est.flags & 3) == 3 && !s_so_falante; }
@@ -57,6 +66,52 @@ bool lig_bloco(const int16_t *pcm)
     ult = esp_timer_get_time();
     uart_write_bytes(PORTA, o, fio_montar(o, FIO_SOM, n, 2, pcm, FIO_BLOCO));
     return true;
+}
+
+bool bts_sabe(void)
+{
+    int a, b;
+    return lig_ha() && sscanf(s_versao, "%d.%d", &a, &b) == 2 && a * 100 + b >= 5;
+}
+int bts_estado(unsigned *v, int *sit) { *v = s_ap_v; *sit = s_ap_sit; return s_ap_n; }
+bool bts_ler(int i, aparelho_t *a) { if (i < 0 || i >= s_ap_n) return false; *a = s_ap[i]; return true; }
+static void ordem(uint8_t o, const void *d, int n)   // a tarefa dos fios manda e repete até a plaquinha responder
+{
+    s_ped_n = 0;
+    if (!s_ped_num) s_ped_num = esp_random();
+    s_ped[0] = ++s_ped_num;
+    s_ped[1] = o;
+    if (n) memcpy(s_ped + 2, d, n);
+    s_ap_faltam = 10;
+    s_ped_n = n + 2;
+}
+void bts_procurar(void) { s_ap_n = 0; s_ap_sit = BTS_PROCURA; s_ap_v++; ordem(1, NULL, 0); }
+void bts_ligar(const aparelho_t *a)
+{
+    uint8_t d[46];
+    memcpy(d, a->bda, 6);
+    int n = snprintf((char *)d + 6, 40, "%s", a->nome);
+    s_ap_sit = BTS_LIGAR;
+    s_ap_v++;
+    ordem(2, d, 6 + (n > 39 ? 39 : n) + 1);
+}
+static void ap_chegou(void)
+{
+    fio_ap_t q;
+    memcpy(&q, s_f.d, sizeof q);
+    s_f.d[s_f.tam - 1] = 0;
+    if (q.pedido != s_ped_num) return;   // resposta a um pedido anterior
+    s_ped_n = 0;
+    bool mudou = q.sit != s_ap_sit;
+    s_ap_sit = q.sit;
+    if (q.total && q.i < 16 && q.i < q.total) {
+        aparelho_t a = {.sinal = q.rssi, .flags = q.flags};
+        memcpy(a.bda, q.bda, 6);
+        snprintf(a.nome, sizeof a.nome, "%s", (char *)s_f.d + sizeof q);
+        if (memcmp(a.bda, s_ap[q.i].bda, 6) || a.flags != s_ap[q.i].flags || strcmp(a.nome, s_ap[q.i].nome)) { s_ap[q.i] = a; mudou = true; }
+        if (q.i == s_ap_n) { s_ap[q.i] = a; s_ap_n++; mudou = true; }   // só cresce quando o anterior já chegou
+    }
+    if (mudou) s_ap_v++;
 }
 
 static bool esperar_feito(uint32_t antes, int ms)
@@ -138,7 +193,7 @@ static void tarefa(void *x)
     uart_set_rx_timeout(PORTA, 2);
     static uint8_t b[128];
     int i = 0, baixo[2] = {0};
-    int64_t mudou = 0, texto = 0;
+    int64_t mudou = 0, texto = 0, pedi = 0;
     bool ligada = false;
     uint8_t prox = 0, ant = 0;
     bool sei = false;
@@ -172,6 +227,8 @@ static void tarefa(void *x)
                 s_fpos = v;
                 s_fsit = s_f.d[4];
                 s_fconta++;
+            } else if (s_f.tipo == FIO_BTAP && s_f.tam > sizeof(fio_ap_t)) {
+                ap_chegou();
             } else if (s_f.tipo == FIO_VERSAO && s_f.tam) {
                 s_f.d[s_f.tam - 1] = 0;
                 snprintf(s_versao, sizeof s_versao, "%s", (char *)s_f.d);
@@ -189,6 +246,13 @@ static void tarefa(void *x)
                 mudou = a;
                 baixo[0] = baixo[1] = 0;
             } else if (a - texto > 500000) { texto = a; textos(); }
+            int np = s_ped_n;
+            if (np && a - pedi > 300000) {
+                uint8_t o[64];
+                pedi = a;
+                if (s_ap_faltam-- > 0) uart_write_bytes(PORTA, o, fio_montar(o, FIO_BT, s_ped, np, NULL, 0));
+                else { s_ped_n = 0; s_ap_sit = BTS_FALHOU; s_ap_v++; }
+            }
         } else {
             // teste dos fios: um fio encostado ao GND lê sempre 0
             for (int k = 0; k < 2; k++) baixo[k] = gpio_get_level(s_pino[k]) ? 0 : baixo[k] + 1;

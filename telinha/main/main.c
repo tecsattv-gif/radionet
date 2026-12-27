@@ -69,6 +69,8 @@ int wifi_sinal(void)
 static volatile int s_motivo, s_redes = -1;   // motivo da última falha; redes à vista
 static volatile int s_sinal, s_canal;         // do hotspot, na última procura; sinal 0 = não visto
 static volatile bool s_a_ligar;               // à espera da resposta do hotspot
+static volatile int s_falhas;
+int wifi_falhas(void) { return s_falhas; }
 
 int wifi_motivo(void) { return s_motivo; }
 
@@ -129,6 +131,33 @@ static void procurar(void)
 
 static void wifi_ligar(void) { s_a_ligar = true; if (esp_wifi_connect() != ESP_OK) s_a_ligar = false; }
 
+static void por_rede(void)
+{
+    wifi_config_t s = {0};
+    memcpy(s.sta.ssid, g_cfg.ssid, strnlen(g_cfg.ssid, 32));
+    memcpy(s.sta.password, g_cfg.senha, strnlen(g_cfg.senha, 64));
+    s.sta.threshold.authmode = g_cfg.senha[0] ? WIFI_AUTH_WPA_PSK : WIFI_AUTH_OPEN;
+    s.sta.pmf_cfg.capable = true;
+    s.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;          // o sinal mais forte, não o primeiro que aparece
+    s.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    esp_wifi_set_config(WIFI_IF_STA, &s);
+}
+void wifi_parar(void)
+{
+    esp_wifi_disconnect();
+    vTaskDelay(pdMS_TO_TICKS(400));   // o aviso de que desligou chega entretanto
+    s_a_ligar = false;
+}
+void wifi_aplicar(void)
+{
+    wifi_parar();
+    g_wifi = false;
+    s_motivo = 0;
+    s_falhas = 0;
+    por_rede();
+    wifi_ligar();
+}
+
 void fuso_por(int i)
 {
     static const char *const f[] = {"WET0WEST,M3.5.0/1,M10.5.0", "CET-1CEST,M3.5.0,M10.5.0/3", "<-03>3"};
@@ -151,7 +180,7 @@ static void ev(void *a, esp_event_base_t b, int32_t id, void *d)
     if (b == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         int m = ((wifi_event_sta_disconnected_t *)d)->reason;
         ESP_LOGW(TAG, "Wi-Fi \"%s\" desligado (motivo %d)", g_cfg.ssid, m);
-        if (m != WIFI_REASON_ASSOC_LEAVE) s_motivo = m;   // 8: fomos nós que desistimos
+        if (m != WIFI_REASON_ASSOC_LEAVE) { s_motivo = m; s_falhas++; }   // 8: fomos nós que desistimos
         s_a_ligar = false;
         g_wifi = false;
     } else if (b == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
@@ -213,15 +242,8 @@ void app_main(void)
     else {
         esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, ev, NULL);
         esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, ev, NULL);
-        wifi_config_t s = {0};
-        memcpy(s.sta.ssid, g_cfg.ssid, strnlen(g_cfg.ssid, 32));
-        memcpy(s.sta.password, g_cfg.senha, strnlen(g_cfg.senha, 64));
-        s.sta.threshold.authmode = g_cfg.senha[0] ? WIFI_AUTH_WPA_PSK : WIFI_AUTH_OPEN;
-        s.sta.pmf_cfg.capable = true;
-        s.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;          // o sinal mais forte, não o primeiro que aparece
-        s.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
         esp_wifi_set_mode(WIFI_MODE_STA);
-        esp_wifi_set_config(WIFI_IF_STA, &s);
+        por_rede();
         ESP_ERROR_CHECK(esp_wifi_start());
         esp_wifi_set_ps(WIFI_PS_NONE);
         wifi_ligar();
@@ -236,6 +258,7 @@ void app_main(void)
         // BOOT: toque curto = próxima rádio; 3 s = configuração
         if (!gpio_get_level(BOTAO)) { if (++premido >= 30) pedir_config(); }
         else { if (premido >= 1 && premido < 10 && !config) radio_mudar(1); premido = 0; }
+        if (!config) redes_passo();
         if (viva < 100 && ++viva == 100) esp_ota_mark_app_valid_cancel_rollback();   // 10 s a funcionar: este programa fica
         if (++dec < 10 || config) continue;
         dec = 0;

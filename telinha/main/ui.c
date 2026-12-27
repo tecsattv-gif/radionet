@@ -2,8 +2,10 @@
 #include "comum.h"
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include "lvgl.h"
 #include "dsp.h"
+#include "fio.h"
 #include "abertura.h"
 
 LV_FONT_DECLARE(rn_16);
@@ -527,7 +529,7 @@ static void encher_lista(int n, int atual)
         linhas++;
     }
     if (!linhas) {
-        lv_obj_t *l = texto(cx_lista, &rn_20, SUAVE, n ? "Ainda não há favoritas. Toque no coração de uma rádio para a pôr aqui." : "Ainda não há lista. Ponha o código do app WebRádio em Ajustes > Wi-Fi e código da lista.");
+        lv_obj_t *l = texto(cx_lista, &rn_20, SUAVE, n ? "Ainda não há favoritas. Toque no coração de uma rádio para a pôr aqui." : "Ainda não há lista. Ponha o código do app WebRádio em Ajustes > Código da lista.");
         lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(l, D(284, 444));
     }
@@ -650,6 +652,7 @@ static void encher_busca(bsit_t sit, int n)
     lv_obj_set_width(l, D(288, 456));
 }
 
+static void teclado_pintar(lv_obj_t *t);
 static void tela_busca(void)
 {
     static const char *const mapa[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
@@ -673,23 +676,262 @@ static void tela_busca(void)
     lv_btnmatrix_set_btn_ctrl_all(teclas, LV_BTNMATRIX_CTRL_CLICK_TRIG | LV_BTNMATRIX_CTRL_NO_REPEAT);
     lv_obj_set_pos(teclas, 0, D(200, 124));
     lv_obj_set_size(teclas, D(320, 480), D(280, 196));
-    lv_obj_set_style_bg_opa(teclas, 0, 0);
-    lv_obj_set_style_border_width(teclas, 0, 0);
-    lv_obj_set_style_pad_all(teclas, 4, 0);
-    lv_obj_set_style_pad_gap(teclas, 4, 0);
-    lv_obj_set_style_text_font(teclas, &rn_20, 0);
-    lv_obj_set_style_radius(teclas, 8, LV_PART_ITEMS);
-    lv_obj_set_style_shadow_width(teclas, 0, LV_PART_ITEMS);
-    lv_obj_set_style_text_color(teclas, TEXTO, LV_PART_ITEMS);
-    lv_obj_set_style_bg_color(teclas, CARTAO, LV_PART_ITEMS);
-    lv_obj_set_style_bg_color(teclas, TRILHO, LV_PART_ITEMS | LV_STATE_PRESSED);
-    lv_obj_set_style_bg_color(teclas, COR, LV_PART_ITEMS | LV_STATE_CHECKED);
-    lv_obj_set_style_text_color(teclas, ESCURO, LV_PART_ITEMS | LV_STATE_CHECKED);
+    teclado_pintar(teclas);
     lv_obj_add_event_cb(teclas, c_tecla, LV_EVENT_VALUE_CHANGED, NULL);
     int n;
     unsigned v;
     teclado(busca_estado(&n, &v) == B_NADA);
     v_busca = ~0u;
+}
+
+// ------------------------------------------------------------ Wi-Fi e Bluetooth (a mesma tela para os dois)
+static lv_obj_t *t_redes, *t_senha, *cx_redes, *l_red_t, *l_red_s, *l_senha_t, *l_senha, *tc_senha;
+static bool de_bt;                     // a tela mostra o Bluetooth
+static unsigned v_redes = ~0u;
+static char senha[65], a_rede[33];
+static aparelho_t o_ap;
+
+static void teclado_pintar(lv_obj_t *t)
+{
+    lv_obj_set_style_bg_opa(t, 0, 0);
+    lv_obj_set_style_border_width(t, 0, 0);
+    lv_obj_set_style_pad_all(t, 4, 0);
+    lv_obj_set_style_pad_gap(t, 4, 0);
+    lv_obj_set_style_text_font(t, &rn_20, 0);
+    lv_obj_set_style_radius(t, 8, LV_PART_ITEMS);
+    lv_obj_set_style_shadow_width(t, 0, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(t, TEXTO, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(t, CARTAO, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(t, TRILHO, LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(t, COR, LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_text_color(t, ESCURO, LV_PART_ITEMS | LV_STATE_CHECKED);
+}
+
+static const char *const m_min[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
+    "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "\n", "a", "s", "d", "f", "g", "h", "j", "k", "l", "\n",
+    "ABC", "z", "x", "c", "v", "b", "n", "m", LV_SYMBOL_BACKSPACE, "\n", "#+=", "espaço", "Ligar", ""};
+static const char *const m_mai[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
+    "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\n", "A", "S", "D", "F", "G", "H", "J", "K", "L", "\n",
+    "abc", "Z", "X", "C", "V", "B", "N", "M", LV_SYMBOL_BACKSPACE, "\n", "#+=", "espaço", "Ligar", ""};
+static const char *const m_sim[] = {"!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "\n",
+    "[", "]", "{", "}", "<", ">", "-", "_", "=", "+", "\n", "/", "\\", "|", "~", "`", ";", ":", "\"", "'", "\n",
+    "abc", ".", ",", "?", LV_SYMBOL_BACKSPACE, "\n", "123", "espaço", "Ligar", ""};
+static void por_mapa(void *m)
+{
+    lv_btnmatrix_set_map(tc_senha, (const char **)m);
+    lv_btnmatrix_clear_btn_ctrl_all(tc_senha, LV_BTNMATRIX_CTRL_CHECKED);
+    lv_btnmatrix_set_btn_ctrl_all(tc_senha, LV_BTNMATRIX_CTRL_CLICK_TRIG | LV_BTNMATRIX_CTRL_NO_REPEAT);
+    const char *k;
+    for (int i = 0; i < 48 && (k = lv_btnmatrix_get_btn_text(tc_senha, i)) != NULL && k[0]; i++) {
+        lv_btnmatrix_set_btn_width(tc_senha, i, !strcmp(k, "espaço") || !strcmp(k, "Ligar") || !strcasecmp(k, "abc") ? 4 : strlen(k) > 1 ? 3 : 2);
+        if (!strcmp(k, "Ligar")) lv_btnmatrix_set_btn_ctrl(tc_senha, i, LV_BTNMATRIX_CTRL_CHECKED);
+    }
+}
+
+static void por_senha(void)
+{
+    char t[72];
+    snprintf(t, sizeof t, senha[0] ? "%s|" : "Escreva a senha", senha);
+    por(l_senha, t);
+    lv_obj_update_layout(l_senha);
+    lv_obj_align(l_senha, lv_obj_get_width(l_senha) > lv_obj_get_content_width(lv_obj_get_parent(l_senha)) ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_set_style_text_color(l_senha, senha[0] ? TEXTO : SUAVE, 0);
+}
+
+static void c_tecla_senha(lv_event_t *e)
+{
+    uint16_t i = lv_btnmatrix_get_selected_btn(tc_senha);
+    const char *k = i == LV_BTNMATRIX_BTN_NONE ? NULL : lv_btnmatrix_get_btn_text(tc_senha, i);
+    if (!k) return;
+    size_t n = strlen(senha);
+    if (!strcmp(k, "Ligar")) {
+        if (n < 8) { por(l_senha_t, "Mínimo de 8 letras"); lv_obj_set_style_text_color(l_senha_t, MAU, 0); return; }
+        redes_ligar(a_rede, senha);
+        ir(t_redes);
+        return;
+    }
+    char t[60];
+    snprintf(t, sizeof t, "Senha de %s", a_rede);
+    por(l_senha_t, t);
+    lv_obj_set_style_text_color(l_senha_t, TEXTO, 0);
+    if (!strcmp(k, "ABC")) lv_async_call(por_mapa, (void *)m_mai);
+    else if (!strcmp(k, "abc") || !strcmp(k, "123")) lv_async_call(por_mapa, (void *)m_min);
+    else if (!strcmp(k, "#+=")) lv_async_call(por_mapa, (void *)m_sim);
+    else if (!strcmp(k, LV_SYMBOL_BACKSPACE)) { if (n) senha[n - 1] = 0; }
+    else if (n < 63) { senha[n] = !strcmp(k, "espaço") ? ' ' : k[0]; senha[n + 1] = 0; }
+    por_senha();
+}
+
+static void pedir_senha(const char *ssid)
+{
+    char t[60];
+    snprintf(a_rede, sizeof a_rede, "%s", ssid);
+    senha[0] = 0;
+    por_senha();
+    snprintf(t, sizeof t, "Senha de %s", ssid);
+    por(l_senha_t, t);
+    lv_obj_set_style_text_color(l_senha_t, TEXTO, 0);
+    por_mapa((void *)m_min);
+    ir(t_senha);
+}
+
+static void c_bt_sim(lv_event_t *e) { c_nao(e); bts_ligar(&o_ap); }
+static void c_rede(lv_event_t *e)
+{
+    int i = (int)(intptr_t)lv_event_get_user_data(e), sit;
+    unsigned v;
+    if (de_bt) {
+        char t[110];
+        bts_estado(&v, &sit);
+        if (sit == BTS_LIGAR || !bts_ler(i, &o_ap) || (o_ap.flags & BTA_ATUAL)) return;
+        snprintf(t, sizeof t, "Passar o som para %s?", o_ap.nome[0] ? o_ap.nome : "este aparelho");
+        perguntar(t_redes, t, "Ligar", c_bt_sim);
+        return;
+    }
+    rede_t r;
+    redes_estado(&v, &sit);
+    if (sit == RD_LIGAR || sit == RD_PROCURA || !redes_ler(i, &r) || (r.flags & REDE_ATUAL)) return;
+    // a de agora, se não liga, deixa corrigir a senha
+    if (r.flags & REDE_ABERTA) redes_ligar(r.ssid, "");
+    else if ((r.flags & REDE_GUARDADA) && strcmp(r.ssid, g_cfg.ssid)) redes_ligar(r.ssid, NULL);
+    else pedir_senha(r.ssid);
+}
+
+static void c_procurar(lv_event_t *e)
+{
+    int sit;
+    unsigned v;
+    if (de_bt) { bts_estado(&v, &sit); if (bts_sabe() && sit != BTS_LIGAR) bts_procurar(); }
+    else { redes_estado(&v, &sit); if (sit != RD_LIGAR) redes_procurar(); }
+}
+static void abrir_redes(bool bt)
+{
+    de_bt = bt;
+    v_redes = ~0u;
+    lv_obj_clean(cx_redes);
+    por(l_red_t, bt ? "Bluetooth" : "Wi-Fi");
+    c_procurar(NULL);
+    ir(t_redes);
+}
+static void c_ver_wifi(lv_event_t *e) { abrir_redes(false); }
+static void c_ver_bt(lv_event_t *e) { abrir_redes(true); }
+static void c_sair_redes(lv_event_t *e) { c_nao(e); ir(t_def); }
+static void c_sair_senha(lv_event_t *e) { ir(t_redes); }
+
+static void linha_rede(int i, const char *nome, const char *info, bool atual)
+{
+    lv_obj_t *b = lv_btn_create(cx_redes);
+    lv_obj_set_size(b, D(292, 452), 62);
+    lv_obj_set_style_radius(b, 12, 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_set_style_pad_ver(b, 6, 0);
+    lv_obj_set_style_bg_color(b, atual ? COR : CARTAO, 0);
+    lv_obj_set_style_bg_color(b, TRILHO, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(b, c_rede, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    lv_obj_t *l = texto(b, &rn_20, atual ? ESCURO : TEXTO, nome);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(l, D(264, 424), 26);
+    lv_obj_align(l, LV_ALIGN_TOP_LEFT, 0, 0);
+    l = texto(b, &rn_16, atual ? ESCURO : SUAVE, info);
+    lv_obj_align(l, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+}
+
+static const char *forca(int s) { return s > -62 ? "sinal forte" : s > -75 ? "sinal médio" : "sinal fraco"; }
+
+static void ver_redes(void)            // de 300 em 300 ms, com a tela aberta
+{
+    char t[150], x[110];
+    unsigned v;
+    int sit, n;
+    bool mau = false;
+    if (de_bt) {
+        n = bts_estado(&v, &sit);
+        const char *no = lig_nome();
+        if (!lig_ha()) { snprintf(t, sizeof t, "A plaquinha não responde. Veja os fios."); mau = true; }
+        else if (!bts_sabe()) { snprintf(t, sizeof t, "Falta atualizar a plaquinha: Ajustes > Programa."); mau = true; }
+        else if (sit == BTS_NADA) { bts_procurar(); return; }   // a plaquinha acabou de aparecer
+        else if (sit == BTS_PROCURA) snprintf(t, sizeof t, "Procurando... O som pode falhar um pouco.");
+        else if (sit == BTS_LIGAR) snprintf(t, sizeof t, "Ligando a %s...", o_ap.nome[0] ? o_ap.nome : "esse aparelho");
+        else if (sit == BTS_FALHOU) { snprintf(t, sizeof t, "Não deu. Ponha-o em modo de emparelhar."); mau = true; }
+        else if (lig_bluetooth()) snprintf(t, sizeof t, "Ligado a %s", no[0] ? no : "um aparelho");
+        else snprintf(t, sizeof t, n ? "Toque num aparelho para ligar." : "Não achei nenhum aparelho.");
+    } else {
+        n = redes_estado(&v, &sit);
+        redes_diz(x, sizeof x);
+        if (sit == RD_PROCURA) snprintf(t, sizeof t, "Procurando...");
+        else if (sit == RD_LIGAR) snprintf(t, sizeof t, "Ligando a %s...", x);
+        else if (sit == RD_FALHOU) { snprintf(t, sizeof t, "%s", x); mau = true; }
+        else if (g_wifi) snprintf(t, sizeof t, "Ligado a %s", x);
+        else snprintf(t, sizeof t, n ? "Toque numa rede para ligar." : "Não achei nenhuma rede de 2,4 GHz.");
+    }
+    if (strcmp(lv_label_get_text(l_red_s), t)) {
+        lv_label_set_text(l_red_s, t);
+        lv_obj_set_style_text_color(l_red_s, mau ? MAU : SUAVE, 0);
+    }
+    v = v * 4 + (de_bt ? lig_bluetooth() : g_wifi);   // também refaz quando liga ou desliga
+    if (v == v_redes) return;
+    v_redes = v;
+    lv_coord_t y = lv_obj_get_scroll_y(cx_redes);
+    lv_obj_clean(cx_redes);
+    if (de_bt) {
+        for (int som = 1; som >= 0; som--)   // primeiro os aparelhos de som
+            for (int i = 0; i < n; i++) {
+                aparelho_t a;
+                if (!bts_ler(i, &a) || ((a.flags & BTA_SOM) != 0) != som) continue;
+                if (!a.nome[0]) {
+                    if (!som) continue;      // um que não é de som nem diz o nome só atrapalha
+                    snprintf(a.nome, sizeof a.nome, "Aparelho %02X:%02X:%02X", a.bda[3], a.bda[4], a.bda[5]);
+                }
+                snprintf(x, sizeof x, "%s%s%s", a.flags & BTA_ATUAL ? "Ligado agora" : a.flags & BTA_CONHECIDO ? "Já emparelhado" : som ? "Aparelho de som" : "Outro aparelho",
+                         a.sinal > -127 ? ", " : "", a.sinal > -127 ? forca(a.sinal) : "");
+                linha_rede(i, a.nome, x, a.flags & BTA_ATUAL);
+            }
+    } else for (int i = 0; i < n; i++) {
+        rede_t r;
+        if (!redes_ler(i, &r)) break;
+        snprintf(x, sizeof x, "%s%s", r.flags & REDE_ATUAL ? "Ligada agora, " : r.flags & REDE_ABERTA ? "Sem senha, " : r.flags & REDE_GUARDADA ? "Senha guardada, " : "", forca(r.sinal));
+        linha_rede(i, r.ssid, x, r.flags & REDE_ATUAL);
+    }
+    lv_obj_update_layout(cx_redes);
+    lv_obj_scroll_to_y(cx_redes, y, LV_ANIM_OFF);
+}
+
+static void tela_redes(void)
+{
+    t_redes = tela();
+    botao(t_redes, 8, 4, 120, 46, &rn_20, LV_SYMBOL_LEFT " Voltar", false, c_sair_redes);
+    botao(t_redes, D(164, 324), 4, 148, 46, &rn_20, LV_SYMBOL_REFRESH "  Procurar", true, c_procurar);
+    l_red_t = texto(t_redes, &rn_20, TEXTO, "Wi-Fi");
+    lv_obj_set_pos(l_red_t, D(16, 144), D(60, 15));
+    l_red_s = texto(t_redes, &rn_16, SUAVE, "");
+    lv_label_set_long_mode(l_red_s, LV_LABEL_LONG_DOT);
+    lv_obj_set_pos(l_red_s, 16, D(86, 56));
+    lv_obj_set_size(l_red_s, D(288, 448), D(44, 22));
+    cx_redes = rolar(t_redes, D(132, 80), D(348, 240));
+    v_redes = ~0u;
+
+    t_senha = tela();
+    botao(t_senha, 8, 4, D(120, 56), 46, &rn_20, D(LV_SYMBOL_LEFT " Voltar", LV_SYMBOL_LEFT), false, c_sair_senha);
+    l_senha_t = texto(t_senha, &rn_20, TEXTO, "");
+    lv_label_set_long_mode(l_senha_t, LV_LABEL_LONG_DOT);
+    lv_obj_set_pos(l_senha_t, D(16, 76), D(68, 15));
+    lv_obj_set_size(l_senha_t, D(288, 392), D(50, 26));
+    lv_obj_t *b = lv_obj_create(t_senha);
+    lv_obj_set_pos(b, 8, D(124, 56));
+    lv_obj_set_size(b, D(304, 464), 50);
+    lv_obj_set_style_bg_color(b, CARTAO, 0);
+    lv_obj_set_style_border_width(b, 0, 0);
+    lv_obj_set_style_radius(b, 14, 0);
+    lv_obj_set_style_pad_all(b, 12, 0);
+    lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    l_senha = texto(b, &rn_20, SUAVE, "");
+    tc_senha = lv_btnmatrix_create(t_senha);
+    lv_obj_set_pos(tc_senha, 0, D(200, 112));
+    lv_obj_set_size(tc_senha, D(320, 480), D(280, 208));
+    teclado_pintar(tc_senha);
+    por_mapa((void *)m_min);
+    lv_obj_add_event_cb(tc_senha, c_tecla_senha, LV_EVENT_VALUE_CHANGED, NULL);
+    por_senha();
 }
 
 // ------------------------------------------------------------ de 300 em 300 ms
@@ -732,6 +974,8 @@ static void atualizar(lv_timer_t *x)
     unsigned bv;
     bsit_t bs = busca_estado(&bn, &bv);
     if (bv != v_busca) { v_busca = bv; encher_busca(bs, bn); }
+
+    if (lv_scr_act() == t_redes) ver_redes();
 
     int h, m, ds, d, me;
     if (hora_ler(&h, &m, &ds, &d, &me)) {
@@ -778,7 +1022,7 @@ static void atualizar(lv_timer_t *x)
     }
     const char *no = lig_nome();
     snprintf(t, sizeof t, "Wi-Fi: %s%s\nPlaquinha: %s%s\n%d rádios. Programa " VERSAO, g_cfg.ssid, g_wifi ? "" : " (desligado)",
-             !lig_ha() ? "não ligada" : lig_bluetooth() ? "ligada a " : "à procura do Pioneer", !lig_bluetooth() ? "" : no[0] ? no : "um rádio", r.n);
+             !lig_ha() ? "não ligada" : lig_bluetooth() ? "ligada a " : "à procura de ", !lig_ha() ? "" : no[0] ? no : lig_bluetooth() ? "um rádio" : "um Pioneer", r.n);
     size_t z = strlen(t);
     if (lig_ha()) z += snprintf(t + z, sizeof t - z, " / %s", lig_versao()[0] ? lig_versao() : "antigo");
     char q[48];
@@ -797,7 +1041,7 @@ static void atualizar(lv_timer_t *x)
 static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
 {
     deitada = lv_disp_get_hor_res(NULL) > lv_disp_get_ver_res(NULL);
-    lv_obj_t *velhas[6] = {t_tocar, t_lista, t_def, t_eq, t_cor, t_busca};
+    lv_obj_t *velhas[8] = {t_tocar, t_lista, t_def, t_eq, t_cor, t_busca, t_redes, t_senha};
     v_lista = ~0u;
     marcada = era_mau = wifi_ant = guardar_ant = fav_ant = -1;
     fav_idx = -2;
@@ -869,20 +1113,22 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     botao(t_def, 8, 4, 120, 46, &rn_20, LV_SYMBOL_LEFT " Voltar", false, c_voltar);
     l = texto(t_def, &rn_20, TEXTO, "Ajustes");
     lv_obj_align(l, LV_ALIGN_TOP_RIGHT, -16, 15);
-    botao(t_def, 16, D(62, 58), D(288, 264), D(50, 46), &rn_20, "Tela e cores", false, c_tela_cor);
+    botao(t_def, 16, D(58, 54), D(288, 264), D(44, 40), &rn_20, "Tela e cores", false, c_tela_cor);
     int fu = num_ler("fuso", 0);
-    b = botao(t_def, 16, D(120, 110), D(288, 264), D(50, 46), &rn_20, saidas[num_ler("saida", 0) != 0], false, c_saida);
+    b = botao(t_def, 16, D(108, 98), D(288, 264), D(44, 40), &rn_20, saidas[num_ler("saida", 0) != 0], false, c_saida);
     l_saida = lv_obj_get_child(b, 0);
-    b = botao(t_def, 16, D(178, 162), D(288, 264), D(50, 46), &rn_20, fusos[fu >= 0 && fu < 3 ? fu : 0], false, c_fuso);
+    b = botao(t_def, 16, D(158, 142), D(288, 264), D(44, 40), &rn_20, fusos[fu >= 0 && fu < 3 ? fu : 0], false, c_fuso);
     l_fuso = lv_obj_get_child(b, 0);
-    b = botao(t_def, 16, D(236, 214), D(110, 100), D(50, 46), &rn_20, LV_SYMBOL_REFRESH "  Lista", false, c_atualizar);
+    b = botao(t_def, 16, D(208, 186), D(110, 100), D(44, 40), &rn_20, LV_SYMBOL_REFRESH "  Lista", false, c_atualizar);
     l_atual = lv_obj_get_child(b, 0);
-    b = botao(t_def, D(134, 124), D(236, 214), D(170, 156), D(50, 46), &rn_20, LV_SYMBOL_REFRESH "  Programa", false, c_programa);
+    b = botao(t_def, D(134, 124), D(208, 186), D(170, 156), D(44, 40), &rn_20, LV_SYMBOL_REFRESH "  Programa", false, c_programa);
     l_prog = lv_obj_get_child(b, 0);
-    botao(t_def, 16, D(294, 266), D(288, 264), D(50, 46), &rn_20, D(LV_SYMBOL_WIFI "  Wi-Fi e código da lista", "Wi-Fi e código da lista"), false, c_wifi);
+    botao(t_def, 16, D(258, 230), D(110, 100), D(44, 40), &rn_20, LV_SYMBOL_WIFI "  Wi-Fi", false, c_ver_wifi);
+    botao(t_def, D(134, 124), D(258, 230), D(170, 156), D(44, 40), &rn_20, LV_SYMBOL_BLUETOOTH "  Bluetooth", false, c_ver_bt);
+    botao(t_def, 16, D(308, 274), D(288, 264), D(44, 40), &rn_20, "Código da lista", false, c_wifi);
     l_def = texto(t_def, &rn_16, SUAVE, "");
     lv_obj_set_width(l_def, D(288, 176));
-    lv_obj_set_pos(l_def, D(16, 292), D(354, 62));
+    lv_obj_set_pos(l_def, D(16, 292), D(358, 58));
     l_fio = texto(t_def, &rn_20, ESCURO, "");
     lv_obj_set_style_bg_color(l_fio, COR, 0);
     lv_obj_set_style_bg_opa(l_fio, LV_OPA_COVER, 0);
@@ -895,9 +1141,10 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     lv_obj_set_style_text_line_space(l_def, 5, 0);
 
     tela_cor();
+    tela_redes();
     atualizar(NULL);
     lv_scr_load(nas_cores ? t_cor : t_tocar);
-    for (int i = 0; i < 6; i++) if (velhas[i]) lv_obj_del(velhas[i]);
+    for (int i = 0; i < 8; i++) if (velhas[i]) lv_obj_del(velhas[i]);
 }
 
 static void ler_cores(void)

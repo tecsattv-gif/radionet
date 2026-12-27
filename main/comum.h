@@ -37,6 +37,12 @@ void bt_procura_json(char *out, size_t max);   // {"a":a procurar,"v":[nomes]}
 bool bt_escolher(int n);   // ligar ao aparelho n da procura
 void bt_esquecer(void);
 bool bt_ligado(void);
+// procura e escolha com o som a funcionar (pedidas na telinha); se o escolhido não aceitar, volta ao anterior
+void bt_viva_procurar(void);
+void bt_viva_ligar(const uint8_t bda[6], const char *nome);
+int  bt_viva_sit(void);                                   // bts_t (../fio/fio.h)
+int  bt_viva_total(void);
+bool bt_viva_ler(int i, uint8_t bda[6], char *nome, size_t max, int *rssi, int *flags);   // flags: 1 som, 2 já emparelhado, 4 ligado agora
 void bt_titulos(const char *radio, const char *musica);   // visor do rádio do caminhão
 const char *bt_pedidos(void);   // pedidos AVRCP do rádio do caminhão desde que ligou
 // lista.c: lista de rádios do app WebRádio (Firebase)

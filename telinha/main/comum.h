@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSAO     "0.9.1"
+#define VERSAO     "0.10.0"
 #define URL_PADRAO "http://centova5.transmissaodigital.com:8110/"   // Studio Souto Sertanejo Raiz
 #define AP_NOME    "RadioNet-Tela"
 #define AP_SENHA   "radionet1"
@@ -19,9 +19,23 @@ void reiniciar_sem_dedo(void);    // apaga a luz e espera 1,5 s: o sensor de toq
 extern volatile bool g_wifi;      // com IP
 int  wifi_sinal(void);            // 0 a 3
 bool wifi_diz(char *o, size_t n); // por que motivo não liga; true = é uma falha
+int  wifi_falhas(void);           // desde o último wifi_aplicar
+void wifi_aplicar(void);          // desliga e liga à rede de g_cfg
+void wifi_parar(void);            // desiste da ligação em curso
 int  wifi_motivo(void);           // número do ESP-IDF; 0 = ainda não falhou, -1 = ligou mas sem IP
 void fuso_por(int i);              // 0 Portugal, 1 Europa central, 2 Brasil
 bool hora_ler(int *h, int *m, int *dia_sem, int *dia, int *mes);   // false = ainda não acertada
+
+// redes.c: procurar e mudar de Wi-Fi na própria telinha. A rede nova só fica guardada se der internet; senão volta à anterior
+enum { REDE_ABERTA = 1, REDE_GUARDADA = 2, REDE_ATUAL = 4 };
+typedef struct { char ssid[33]; int8_t sinal; uint8_t flags; } rede_t;
+typedef enum { RD_NADA, RD_PROCURA, RD_FEITA, RD_LIGAR, RD_LIGADA, RD_FALHOU } rdsit_t;
+void redes_procurar(void);
+int  redes_estado(unsigned *v, int *sit);        // quantas
+bool redes_ler(int i, rede_t *r);
+void redes_ligar(const char *ssid, const char *senha);   // senha NULL: a guardada
+void redes_diz(char *o, size_t n);               // rede a que se quis ligar, ou por que não deu
+bool redes_passo(void);                          // de 100 em 100 ms, na tarefa principal; true = a experimentar uma rede nova
 
 // lista.c: lista de rádios do app WebRádio (Firebase)
 #define LISTA_MAX  100
@@ -104,6 +118,13 @@ const char *lig_versao(void);      // "" = programa antigo, sem atualização pe
 bool lig_atualizar(const uint8_t *d, uint32_t n, volatile int *pct);
 void lig_reiniciar(void);
 void lig_diz(char *o, size_t n);
+// aparelhos Bluetooth, procurados pela plaquinha (a partir da 0.5.0)
+typedef struct { char nome[40]; int8_t sinal; uint8_t flags, bda[6]; } aparelho_t;   // flags: BTA_* (fio.h)
+bool bts_sabe(void);
+void bts_procurar(void);
+int  bts_estado(unsigned *v, int *sit);          // quantos; sit: bts_t (fio.h)
+bool bts_ler(int i, aparelho_t *a);
+void bts_ligar(const aparelho_t *a);
 
 // busca.c: procura rádios na internet (radio-browser.info)
 #define BUSCA_MAX 40

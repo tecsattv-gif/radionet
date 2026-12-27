@@ -19,7 +19,7 @@
 #include "nvs_flash.h"
 
 #define TAG "fio"
-#define VERSAO_P "0.4.1"
+#define VERSAO_P "0.5.0"
 #define PINO_RX 16
 #define PINO_TX 17
 #define BOTAO   GPIO_NUM_0
@@ -139,6 +139,30 @@ static void conferir(void)             // na tarefa principal, para o som não p
     s_osit = e == ESP_OK ? 1 : 2;
 }
 
+// ---- procura de aparelhos Bluetooth, mandada pela telinha
+static int s_pedido = -1;
+static int64_t s_bt_ate;
+static void bt_ordem(int64_t a)
+{
+    if (s_f.tam < 2) return;
+    s_bt_ate = a + 90000000;
+    if (s_f.d[0] == s_pedido) return;   // repetido
+    s_pedido = s_f.d[0];
+    if (s_f.d[1] == 1) bt_viva_procurar();
+    else if (s_f.d[1] == 2 && s_f.tam > 8) { s_f.d[s_f.tam - 1] = 0; bt_viva_ligar(s_f.d + 2, (char *)s_f.d + 8); }
+}
+static void bt_mostrar(void)           // um aparelho de cada vez, às voltas
+{
+    static int i;
+    struct __attribute__((packed)) { fio_ap_t a; char nome[40]; } q = {0};
+    int n = bt_viva_total(), rssi = 0, fl = 0;
+    if (++i >= n) i = 0;
+    q.a.pedido = s_pedido;
+    q.a.sit = bt_viva_sit();
+    if (bt_viva_ler(i, q.a.bda, q.nome, sizeof q.nome, &rssi, &fl)) { q.a.total = n; q.a.i = i; q.a.rssi = rssi; q.a.flags = fl; }
+    enviar(FIO_BTAP, &q, sizeof q.a + strlen(q.nome) + 1);
+}
+
 static void tarefa(void *x)
 {
     const uart_config_t c = {.baud_rate = FIO_BAUD, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE,
@@ -151,7 +175,7 @@ static void tarefa(void *x)
     uart_set_rx_timeout(PORTA, 2);
     static uint8_t b[512];
     static char radio[48], musica[96];
-    int64_t t_est = 0, t_nome = 0, t_viu = 0;
+    int64_t t_est = 0, t_nome = 0, t_viu = 0, t_bt = 0;
     uint16_t ultimo = 0;
     bool vale = false;
     while (true) {
@@ -188,7 +212,8 @@ static void tarefa(void *x)
                     ESP_LOGI(TAG, "%s | %s", radio, musica);
                     bt_titulos(radio, musica);
                 }
-            } else if (s_f.tipo == FIO_NOVO || s_f.tipo == FIO_PARTE) novo();
+            } else if (s_f.tipo == FIO_BT) bt_ordem(a);
+            else if (s_f.tipo == FIO_NOVO || s_f.tipo == FIO_PARTE) novo();
             else if (s_f.tipo == FIO_REINICIAR && s_osit == 1) esp_restart();
         }
         if (a - t_viu > 3000000) { g_sit = SIT_SEM_WIFI; vale = false; }
@@ -199,6 +224,7 @@ static void tarefa(void *x)
                               .livres = (N - (s_e - s_l)) / FIO_FR, .prox = s_prox, .ant = s_ant, .erros = s_f.erros};
             enviar(FIO_ESTADO, &s, sizeof s);
         }
+        if (a < s_bt_ate && a - t_bt > 60000) { t_bt = a; bt_mostrar(); }
         if (a - t_nome > 1000000) {
             t_nome = a;
             char nome[40];

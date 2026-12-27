@@ -24,7 +24,7 @@ static volatile int64_t s_lig_em, s_tent_em, s_parou_em, s_pedido_em;
 static int16_t s_seno[50];
 
 // Procura: alguns rádios (Pioneer) não procuram telefones, é preciso ir ter com eles.
-typedef struct { uint8_t bda[6]; char nome[40]; int rssi; bool som, pedido; } ap_t;
+typedef struct { uint8_t bda[6]; char nome[40]; int rssi; bool som, pedido, conhecido; } ap_t;
 static ap_t s_ap[16];
 
 // visor do rádio do caminhão (patches/bt-avrc-titulo.patch no ESP-IDF)
@@ -51,6 +51,13 @@ static volatile int64_t s_busca_fim;
 static char s_nome_alvo[33];          // parte do nome escolhida na página ("" = Pioneer)
 static volatile int s_lig_i = -1;     // aparelho da procura a que ligou (para guardar o nome)
 static volatile bool s_gravar_vistos;
+
+// pedidos da telinha, com o A2DP a funcionar
+enum { V_NADA, V_PROCURA, V_FEITA, V_LIGAR, V_LIGADO, V_FALHOU };   // = bts_t
+static volatile int s_v_sit;
+static volatile bool s_v_pede, s_escolhido;   // procura por começar; à espera do aparelho escolhido
+static volatile int64_t s_v_ate, s_nome_em;
+static uint8_t s_atual[6];                    // aparelho ligado agora
 
 static bool e_o_alvo(const char *n)
 {
@@ -94,6 +101,16 @@ static void a2d_cb(esp_a2d_cb_event_t ev, esp_a2d_cb_param_t *p)
     if (ev == ESP_A2D_CONNECTION_STATE_EVT) {
         int e = p->conn_stat.state;
         if (e == ESP_A2D_CONNECTION_STATE_CONNECTED) {
+            if (s_escolhido) {
+                if (memcmp(p->conn_stat.remote_bda, s_alvo, 6)) {   // o anterior antecipou-se ao escolhido
+                    ESP_LOGW(TAG, "ligou-se outro aparelho; a desligá-lo");
+                    esp_a2d_source_disconnect(p->conn_stat.remote_bda);
+                    return;
+                }
+                s_escolhido = false;
+                s_v_sit = V_LIGADO;
+            }
+            memcpy(s_atual, p->conn_stat.remote_bda, 6);
             ESP_LOGI(TAG, "LIGADO ao rádio " ESP_BD_ADDR_STR, ESP_BD_ADDR_HEX(p->conn_stat.remote_bda));
             btc_avrc_hist[0] = 0;
             s_lig = true;
@@ -115,7 +132,7 @@ static void a2d_cb(esp_a2d_cb_event_t ev, esp_a2d_cb_param_t *p)
             if (!s_lig) s_falhas++;
             s_lig = s_a_ligar = false;
             g_tocando = false;
-            s_tent_em = esp_timer_get_time();
+            s_tent_em = s_escolhido && !s_falhas ? 0 : esp_timer_get_time();   // o escolhido não espera
             esp_bt_gap_set_scan_mode(ESP_BT_CONNECTABLE, ESP_BT_GENERAL_DISCOVERABLE);
         }
     } else if (ev == ESP_A2D_AUDIO_STATE_EVT) {
@@ -218,6 +235,7 @@ static void gap_cb(esp_bt_gap_cb_event_t ev, esp_bt_gap_cb_param_t *p)
         if (p->disc_st_chg.state == ESP_BT_GAP_DISCOVERY_STOPPED) { s_busca = false; s_busca_fim = esp_timer_get_time(); s_gravar_vistos = true; }
         break;
     case ESP_BT_GAP_READ_REMOTE_NAME_EVT:
+        s_nome_em = 0;
         if (p->read_rmt_name.stat == ESP_BT_STATUS_SUCCESS)
             for (int i = 0; i < s_nap; i++)
                 if (!memcmp(s_ap[i].bda, p->read_rmt_name.bda, 6)) {
@@ -276,16 +294,115 @@ static void procurar(int64_t a)
         }
 }
 
+// ------------------------------------------------------------ procura e escolha pedidas na telinha
+int bt_viva_sit(void) { return s_v_sit; }
+int bt_viva_total(void) { return s_nap; }
+void bt_viva_procurar(void)
+{
+    if (s_escolhido) return;
+    s_v_ate = esp_timer_get_time() + 60000000;
+    s_v_sit = V_PROCURA;
+    s_v_pede = true;
+}
+
+bool bt_viva_ler(int i, uint8_t bda[6], char *nome, size_t max, int *rssi, int *flags)
+{
+    if (i < 0 || i >= s_nap) return false;
+    memcpy(bda, s_ap[i].bda, 6);
+    snprintf(nome, max, "%s", s_ap[i].nome);
+    *rssi = s_ap[i].rssi;
+    *flags = (s_ap[i].som ? 1 : 0) | (s_ap[i].conhecido ? 2 : 0) | (s_lig && !memcmp(s_atual, bda, 6) ? 4 : 0);
+    return true;
+}
+
+void bt_viva_ligar(const uint8_t bda[6], const char *nome)
+{
+    s_v_pede = false;
+    if (s_lig && !memcmp(s_atual, bda, 6)) { s_v_sit = V_LIGADO; return; }
+    ESP_LOGI(TAG, "escolhido na telinha: %s", nome);
+    if (s_busca) esp_bt_gap_cancel_discovery();
+    int i = 0;
+    while (i < s_nap && memcmp(s_ap[i].bda, bda, 6)) i++;
+    if (i < s_nap && !s_ap[i].nome[0]) snprintf(s_ap[i].nome, sizeof s_ap[i].nome, "%s", nome);
+    memcpy(s_alvo, bda, 6);
+    s_tem_alvo = true;
+    s_falhas = 0;
+    s_v_ate = esp_timer_get_time() + 45000000;
+    s_v_sit = V_LIGAR;
+    s_escolhido = true;
+    s_a_ligar = false;
+    s_tent_em = 0;
+    if (s_lig) esp_a2d_source_disconnect(s_atual);
+}
+
+static void viva_comecar(void)
+{
+    s_nap = 0;
+    memset(s_ap, 0, sizeof s_ap);
+    esp_bd_addr_t l[8];   // os já emparelhados aparecem sempre, mesmo que não se deixem ver
+    int n = 8, k = 0;
+    char nome[40];
+    nvs_txt_ler("bt_atual", nome, sizeof nome);
+    if (esp_bt_gap_get_bond_device_list(&n, l) == ESP_OK)
+        for (; k < n; k++) {
+            memcpy(s_ap[k].bda, l[k], 6);
+            s_ap[k].rssi = -127;
+            s_ap[k].som = s_ap[k].conhecido = true;
+            if (g_cfg.tem_bda && !memcmp(l[k], g_cfg.bda, 6)) snprintf(s_ap[k].nome, sizeof s_ap[k].nome, "%s", nome);
+        }
+    s_nap = k;
+    s_nome_em = 0;
+    s_busca = true;
+    if (esp_bt_gap_start_discovery(ESP_BT_INQ_MODE_GENERAL_INQUIRY, 8, 0) != ESP_OK) s_busca = false;
+    else { s_v_pede = false; ESP_LOGI(TAG, "telinha: a procurar aparelhos..."); }
+}
+
+static bool viva(int64_t a)   // true = ocupado, a tarefa não tenta ligar nem procurar
+{
+    if (s_escolhido) {
+        if (s_lig || (s_falhas < 3 && a < s_v_ate)) return false;
+        ESP_LOGW(TAG, "o escolhido não aceitou; volto ao anterior");
+        s_escolhido = false;
+        s_v_sit = V_FALHOU;
+        s_falhas = 0;
+        s_tent_em = 0;
+        s_a_ligar = false;
+        if (g_cfg.tem_bda) memcpy(s_alvo, g_cfg.bda, 6);
+        else s_tem_alvo = false;
+        return false;
+    }
+    if (s_v_sit != V_PROCURA) return false;
+    if (a > s_v_ate) { s_v_pede = false; s_v_sit = V_FEITA; return false; }
+    if (s_v_pede) {
+        if (s_a_ligar && !s_lig && a - s_tent_em < 8000000) return true;   // deixa acabar a tentativa em curso
+        if (s_busca) esp_bt_gap_cancel_discovery();
+        else viva_comecar();
+        return true;
+    }
+    if (s_busca) return true;
+    if (s_nome_em && a - s_nome_em < 6000000) return true;
+    for (int i = 0; i < s_nap; i++)
+        if (!s_ap[i].nome[0] && !s_ap[i].pedido) {
+            s_ap[i].pedido = true;
+            s_nome_em = a;
+            if (esp_bt_gap_read_remote_name(s_ap[i].bda) != ESP_OK) s_nome_em = 0;
+            return true;
+        }
+    s_v_sit = V_FEITA;
+    return false;
+}
+
 static void tarefa(void *x)
 {
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(1000));
         int64_t a = esp_timer_get_time();
+        bool ocupado = viva(a);
         if (s_guardar) {
             s_guardar = false;
             cfg_guardar();
             int i = s_lig_i;
-            if (i >= 0 && i < s_nap && s_ap[i].nome[0]) nvs_txt_gravar("bt_atual", s_ap[i].nome);
+            if (i >= 0 && i < s_nap) nvs_txt_gravar("bt_atual", s_ap[i].nome);
         }
         if (s_gravar_vistos && !s_busca) {   // nomes para a lista da página de configuração
             s_gravar_vistos = false;
@@ -303,6 +420,7 @@ static void tarefa(void *x)
                 s_pedido_em = a;
                 esp_a2d_media_ctrl(ESP_A2D_MEDIA_CTRL_CHECK_SRC_RDY);
             }
+        } else if (ocupado) {
         } else if (!s_tem_alvo) {
             procurar(a);
         } else if (s_falhas >= 4 && !g_cfg.tem_bda) {   // não deu: procurar de novo
