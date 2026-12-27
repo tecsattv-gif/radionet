@@ -19,6 +19,7 @@
 
 #define TAG "controle"
 extern const char PAG_I[] asm("_binary_controle_html_start");
+extern const uint8_t ICO_I[] asm("_binary_icone_png_start"), ICO_F[] asm("_binary_icone_png_end");   // o ícone do app WebRádio
 
 typedef enum { O_ANT, O_PROX, O_TOCA, O_IR, O_FAV, O_SO, O_VOL, O_VOLG, O_EQ, O_EQG, O_PRE, O_N } ord_t;
 static const char *const nomes[O_N] = {"ant", "prox", "toca", "ir", "fav", "so", "vol", "volg", "eq", "eqg", "pre"};
@@ -85,8 +86,22 @@ static esp_err_t h_pag(httpd_req_t *r)
     httpd_resp_set_type(r, "text/html; charset=utf-8");
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
     httpd_resp_set_hdr(r, "X-Frame-Options", "DENY");
-    httpd_resp_set_hdr(r, "Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'");
+    httpd_resp_set_hdr(r, "Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'");
     return httpd_resp_send(r, PAG_I, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t h_icone(httpd_req_t *r)
+{
+    httpd_resp_set_type(r, "image/png");
+    httpd_resp_set_hdr(r, "Cache-Control", "max-age=86400");
+    return httpd_resp_send(r, (const char *)ICO_I, ICO_F - ICO_I);
+}
+
+static esp_err_t h_atalho(httpd_req_t *r)   // nome e ícone do atalho na tela inicial
+{
+    httpd_resp_set_type(r, "application/manifest+json");
+    return httpd_resp_sendstr(r, "{\"name\":\"RadioNet\",\"short_name\":\"RadioNet\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#06122a\",\"theme_color\":\"#06122a\","
+                                 "\"icons\":[{\"src\":\"/i.png\",\"sizes\":\"192x192\",\"type\":\"image/png\",\"purpose\":\"any\"},{\"src\":\"/i.png\",\"sizes\":\"192x192\",\"type\":\"image/png\",\"purpose\":\"maskable\"}]}");
 }
 
 static esp_err_t h_estado(httpd_req_t *r)
@@ -153,11 +168,13 @@ static void comecar(void)
     if (httpd_start(&s_h, &c) != ESP_OK) { s_h = NULL; ESP_LOGE(TAG, "o servidor não arrancou"); return; }
     static const httpd_uri_t u[] = {
         {.uri = "/", .method = HTTP_GET, .handler = h_pag},
+        {.uri = "/i.png", .method = HTTP_GET, .handler = h_icone},
+        {.uri = "/m.json", .method = HTTP_GET, .handler = h_atalho},
         {.uri = "/e", .method = HTTP_GET, .handler = h_estado},
         {.uri = "/l", .method = HTTP_GET, .handler = h_lista},
         {.uri = "/o", .method = HTTP_POST, .handler = h_ordem},
     };
-    for (int i = 0; i < 4; i++) httpd_register_uri_handler(s_h, &u[i]);
+    for (int i = 0; i < 6; i++) httpd_register_uri_handler(s_h, &u[i]);
     ESP_LOGI(TAG, "ligado");
 }
 
