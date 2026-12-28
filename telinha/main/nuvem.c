@@ -399,6 +399,8 @@ void dono_iniciar(void)
     lista_dono_por(s_dono == 2);
 }
 int dono_estado(void) { return s_dono; }
+static volatile bool s_reler;
+void dono_mudou(void) { s_reler = true; nuvem_pedir(2); }   // lê-se na tarefa que usa a chave
 
 bool chave_guardar(const char *c)
 {
@@ -447,6 +449,7 @@ void nuvem_fazer(void)
     static int seguidas;
     char cod[24];
     s_quando = -1;
+    if (s_reler) { s_reler = false; dono_iniciar(); }
     lista_codigo(cod, sizeof cod);
     int antes = lista_total() - lista_do_app();
     if (!cod[0]) return;

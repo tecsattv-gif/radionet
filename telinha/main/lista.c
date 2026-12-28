@@ -323,11 +323,16 @@ static bool ler_(int i, char *nome, size_t nmax, char *url, size_t umax)
     return ok;
 }
 
+static volatile lsit_t s_sit;
+lsit_t lista_situacao(void) { return s_sit; }
 int lista_baixar(void)
 {
     char cod[24];
+    s_sit = LS_NADA;
     lista_codigo(cod, sizeof cod);
     if (!cod[0]) { ESP_LOGI(TAG, "sem código da lista do app (consola: codigo CODIGO-DO-APP)"); return -1; }
+    s_sit = LS_BAIXA;
+    lsit_t fim_sit = LS_FALHOU;
     junta_t *j = calloc(1, sizeof *j);
     if (j) j->v = calloc(LISTA_MAX, sizeof(est_t));
     lparse_t *p = malloc(sizeof *p);
@@ -349,9 +354,9 @@ int lista_baixar(void)
             int k, total = 0;
             while ((k = esp_http_client_read(h, b, 1024)) > 0) { lparse_dar(p, b, k); total += k; }
             ESP_LOGI(TAG, "recebidos %d kB, %d rádios (%d ficaram de fora)", total / 1024, j->n, j->fora);
-            if (k == 0 && p->fase == 4) r = j->n;
+            if (k == 0 && p->fase == 4) { r = j->n; fim_sit = LS_OK; }
             else ESP_LOGW(TAG, "a lista chegou incompleta; fica a que estava guardada");
-        } else if (st == 404) ESP_LOGW(TAG, "não existe lista com o código %s (confira no app: Configurações > Geral > Sincronizar celulares)", cod);
+        } else if (st == 404) { fim_sit = LS_NAO_HA; ESP_LOGW(TAG, "não existe lista com o código %s (confira no app: Configurações > Geral > Sincronizar celulares)", cod); }
         else ESP_LOGW(TAG, "o Firebase respondeu %d", st);
     } else ESP_LOGW(TAG, "não consegui ligar ao Firebase");
     esp_http_client_cleanup(h);
@@ -395,6 +400,7 @@ int lista_baixar(void)
     }
     abrir();
 fim:
+    s_sit = fim_sit;
     free(b);
     free(p);
     if (j) free(j->v);

@@ -153,7 +153,7 @@ bool redes_passo(void)
         } else if (wifi_falhas() >= 3 || ++s_passos >= 400) {   // 40 s
             int m = wifi_motivo();
             bool senha = m == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT || m == WIFI_REASON_AUTH_FAIL || m == WIFI_REASON_HANDSHAKE_TIMEOUT || m == WIFI_REASON_MIC_FAILURE;
-            snprintf(s_porque, sizeof s_porque, "[%d] %s. Voltei a %.32s.", m, senha ? "Senha errada" : m == -1 ? "Não deu endereço (IP)" : "Não respondeu", s_antiga.ssid);
+            snprintf(s_porque, sizeof s_porque, s_antiga.ssid[0] ? "[%d] %s. Voltei a %.32s." : "[%d] %s. Tente outra vez.", m, senha ? "Senha errada" : m == -1 ? "Não deu endereço (IP)" : "Não respondeu", s_antiga.ssid);
             if (senha) mexer(&g_cfg, false);   // para a pedir de novo
             g_cfg = s_antiga;
             s_teste = false;

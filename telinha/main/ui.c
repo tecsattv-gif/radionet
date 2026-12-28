@@ -126,7 +126,9 @@ static lv_obj_t *rolar(lv_obj_t *p, int y, int h)   // coluna que se arrasta com
     return c;
 }
 
-static void ir(lv_obj_t *t) { lv_scr_load(t); }
+// Enquanto a abertura se desvanece (0,3 s), o LVGL 8.3 rebenta se se pedir outra tela: espera-se que acabe.
+static bool a_trocar(void) { return lv_disp_get_default()->scr_to_load != NULL; }
+static void ir(lv_obj_t *t) { if (!a_trocar()) lv_scr_load(t); }
 
 // ------------------------------------------------------------ ações
 static void c_ant(lv_event_t *e) { radio_mudar(-1); }
@@ -411,9 +413,10 @@ static void c_atualizar(lv_event_t *e) { radio_atualizar_lista(); }
 static void c_programa(lv_event_t *e) { if (atualizar_pronta()) atualizar_reiniciar(); else atualizar_ja(); }
 
 static void c_sim(lv_event_t *e) { pedir_config(); }
+static lv_obj_t *t_cod;
 static void c_wifi(lv_event_t *e)
 {
-    perguntar(t_def, "A rádio para e a tela reinicia para mudar o Wi-Fi e o código pelo celular.", "Continuar", c_sim);
+    perguntar(t_cod, "A rádio para e a tela reinicia para configurar pela página do telefone.", "Continuar", c_sim);
 }
 
 // ------------------------------------------------------------ tela e cores
@@ -742,6 +745,11 @@ static const char *const m_mai[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9",
 static const char *const m_sim[] = {"!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "\n",
     "[", "]", "{", "}", "<", ">", "-", "_", "=", "+", "\n", "/", "\\", "|", "~", "`", ";", ":", "\"", "'", "\n",
     "abc", ".", ",", "?", LV_SYMBOL_BACKSPACE, "\n", "123", "espaço", "Ligar", ""};
+static const char *const m_cod[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
+    "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\n", "A", "S", "D", "F", "G", "H", "J", "K", "L", "\n",
+    "Z", "X", "C", "V", "B", "N", "M", LV_SYMBOL_BACKSPACE, "\n", "Limpar", "Guardar", ""};
+// o mesmo teclado serve para a senha do Wi-Fi, o código da lista e a chave do dono
+static enum { T_SENHA, T_CODIGO, T_CHAVE } t_que;
 static void por_mapa(void *m)
 {
     lv_btnmatrix_set_map(tc_senha, (const char **)m);
@@ -749,19 +757,50 @@ static void por_mapa(void *m)
     lv_btnmatrix_set_btn_ctrl_all(tc_senha, LV_BTNMATRIX_CTRL_CLICK_TRIG | LV_BTNMATRIX_CTRL_NO_REPEAT);
     const char *k;
     for (int i = 0; i < 48 && (k = lv_btnmatrix_get_btn_text(tc_senha, i)) != NULL && k[0]; i++) {
-        lv_btnmatrix_set_btn_width(tc_senha, i, !strcmp(k, "espaço") || !strcmp(k, "Ligar") || !strcasecmp(k, "abc") ? 4 : strlen(k) > 1 ? 3 : 2);
-        if (!strcmp(k, "Ligar")) lv_btnmatrix_set_btn_ctrl(tc_senha, i, LV_BTNMATRIX_CTRL_CHECKED);
+        lv_btnmatrix_set_btn_width(tc_senha, i, !strcmp(k, "espaço") || !strcmp(k, "Ligar") || !strcmp(k, "Guardar") || !strcasecmp(k, "abc") ? 4 : strlen(k) > 1 ? 3 : 2);
+        if (!strcmp(k, "Ligar") || !strcmp(k, "Guardar")) lv_btnmatrix_set_btn_ctrl(tc_senha, i, LV_BTNMATRIX_CTRL_CHECKED);
     }
 }
 
 static void por_senha(void)
 {
-    char t[72];
-    snprintf(t, sizeof t, senha[0] ? "%s|" : "Escreva a senha", senha);
+    char t[96];
+    if (!senha[0]) snprintf(t, sizeof t, "%s", t_que == T_SENHA ? "Escreva a senha" : t_que == T_CODIGO ? "Escreva o código" : "Escreva a chave");
+    else if (t_que == T_SENHA) snprintf(t, sizeof t, "%s|", senha);
+    else {                             // de 4 em 4, como no app
+        int k = 0;
+        for (int i = 0; senha[i]; i++) { if (i && i % 4 == 0) t[k++] = '-'; t[k++] = senha[i]; }
+        strcpy(t + k, "|");
+    }
     por(l_senha, t);
     lv_obj_update_layout(l_senha);
     lv_obj_align(l_senha, lv_obj_get_width(l_senha) > lv_obj_get_content_width(lv_obj_get_parent(l_senha)) ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID, 0, 0);
     lv_obj_set_style_text_color(l_senha, senha[0] ? TEXTO : SUAVE, 0);
+}
+
+static void titulo_teclado(const char *mau)
+{
+    char t[60];
+    snprintf(t, sizeof t, "Senha de %s", a_rede);
+    por(l_senha_t, mau ? mau : t_que == T_SENHA ? t : t_que == T_CODIGO ? "Código da lista" : "Chave do dono");
+    lv_obj_set_style_text_color(l_senha_t, mau ? MAU : TEXTO, 0);
+}
+static void guardar_texto(void)       // o código da lista ou a chave do dono
+{
+    char ant[24];
+    size_t n = strlen(senha);
+    if (t_que == T_CODIGO) {
+        if (n < 12) { titulo_teclado("Faltam letras no código"); return; }
+        lista_codigo(ant, sizeof ant);
+        if (!lista_guardar_codigo(senha)) { titulo_teclado("Não deu para guardar"); return; }
+        if (strcmp(ant, senha)) { chave_guardar(""); dono_mudou(); }   // a chave é de um código: muda com ele
+        radio_atualizar_lista();
+    } else {
+        if (n && n < 8) { titulo_teclado("Faltam letras na chave"); return; }
+        if (!chave_guardar(senha)) { titulo_teclado("Não deu para guardar"); return; }
+        dono_mudou();
+    }
+    ir(t_cod);
 }
 
 static void c_tecla_senha(lv_event_t *e)
@@ -771,34 +810,95 @@ static void c_tecla_senha(lv_event_t *e)
     if (!k) return;
     size_t n = strlen(senha);
     if (!strcmp(k, "Ligar")) {
-        if (n < 8) { por(l_senha_t, "Mínimo de 8 letras"); lv_obj_set_style_text_color(l_senha_t, MAU, 0); return; }
+        if (n < 8) { titulo_teclado("Mínimo de 8 letras"); return; }
         redes_ligar(a_rede, senha);
         ir(t_redes);
         return;
     }
-    char t[60];
-    snprintf(t, sizeof t, "Senha de %s", a_rede);
-    por(l_senha_t, t);
-    lv_obj_set_style_text_color(l_senha_t, TEXTO, 0);
-    if (!strcmp(k, "ABC")) lv_async_call(por_mapa, (void *)m_mai);
+    if (!strcmp(k, "Guardar")) { guardar_texto(); return; }
+    titulo_teclado(NULL);
+    if (!strcmp(k, "Limpar")) senha[0] = 0;
+    else if (!strcmp(k, "ABC")) lv_async_call(por_mapa, (void *)m_mai);
     else if (!strcmp(k, "abc") || !strcmp(k, "123")) lv_async_call(por_mapa, (void *)m_min);
     else if (!strcmp(k, "#+=")) lv_async_call(por_mapa, (void *)m_sim);
     else if (!strcmp(k, LV_SYMBOL_BACKSPACE)) { if (n) senha[n - 1] = 0; }
-    else if (n < 63) { senha[n] = !strcmp(k, "espaço") ? ' ' : k[0]; senha[n + 1] = 0; }
+    else if (n < (t_que == T_SENHA ? 63 : t_que == T_CODIGO ? 22 : 27)) { senha[n] = !strcmp(k, "espaço") ? ' ' : k[0]; senha[n + 1] = 0; }
     por_senha();
 }
 
 static void pedir_senha(const char *ssid)
 {
-    char t[60];
     snprintf(a_rede, sizeof a_rede, "%s", ssid);
+    t_que = T_SENHA;
     senha[0] = 0;
     por_senha();
-    snprintf(t, sizeof t, "Senha de %s", ssid);
-    por(l_senha_t, t);
-    lv_obj_set_style_text_color(l_senha_t, TEXTO, 0);
+    titulo_teclado(NULL);
     por_mapa((void *)m_min);
     ir(t_senha);
+}
+static void pedir_texto(bool chave)
+{
+    t_que = chave ? T_CHAVE : T_CODIGO;
+    senha[0] = 0;
+    if (!chave) lista_codigo(senha, 24);   // o que lá está, para corrigir uma letra
+    por_senha();
+    titulo_teclado(NULL);
+    por_mapa((void *)m_cod);
+    ir(t_senha);
+}
+
+// ------------------------------------------------------------ lista do app: código, chave do dono
+static lv_obj_t *l_cod, *l_cod_s;
+static bool primeira;                  // ainda sem Wi-Fi: escolhe-se a rede, depois o código, e fica a tocar
+static void ver_cod(void)
+{
+    char c[24], t[120];
+    int k = 0;
+    bool mau = false;
+    radio_t r;
+    lista_codigo(c, sizeof c);
+    for (int i = 0; c[i]; i++) { if (i && i % 4 == 0) t[k++] = '-'; t[k++] = c[i]; }
+    t[k] = 0;
+    por(l_cod, k ? t : "Ainda sem código");
+    radio_estado(&r);
+    lsit_t s = lista_situacao();
+    if (!k) snprintf(t, sizeof t, "Está no app WebRádio: Configurações > Geral > Sincronizar celulares.");
+    else if (!g_wifi) { snprintf(t, sizeof t, "Sem Wi-Fi. A lista chega quando ligar."); mau = true; }
+    else if (r.est == R_LISTA || s == LS_BAIXA || s == LS_NADA) snprintf(t, sizeof t, "Baixando a lista...");
+    else if (s == LS_NAO_HA) { snprintf(t, sizeof t, "Não existe lista com este código. Confira as letras."); mau = true; }
+    else if (s == LS_FALHOU) { snprintf(t, sizeof t, "A lista não chegou. Tente em Ajustes > Lista."); mau = true; }
+    else {
+        int d = dono_estado();
+        snprintf(t, sizeof t, "Pronto: %d rádios.%s", r.n, d == 2 ? " É o dono da lista." : d == 3 ? " A chave do dono está errada." : d == 1 ? " A confirmar a chave do dono..." : "");
+        mau = d == 3;
+    }
+    por(l_cod_s, t);
+    lv_obj_set_style_text_color(l_cod_s, mau ? MAU : SUAVE, 0);
+}
+static void c_ver_cod(lv_event_t *e) { ver_cod(); ir(t_cod); }
+static void c_sair_cod(lv_event_t *e) { c_nao(e); ir(primeira ? t_tocar : t_def); primeira = false; }
+static void c_codigo(lv_event_t *e) { c_nao(e); pedir_texto(false); }
+static void c_chave(lv_event_t *e) { c_nao(e); pedir_texto(true); }
+static void tela_cod(void)
+{
+    t_cod = tela();
+    botao(t_cod, 8, 4, 120, 46, &rn_20, LV_SYMBOL_LEFT " Voltar", false, c_sair_cod);
+    lv_obj_t *l = texto(t_cod, &rn_20, TEXTO, "Lista do app");
+    lv_obj_align(l, LV_ALIGN_TOP_RIGHT, -16, 15);
+    l_cod = texto(t_cod, &rn_20, COR, "");
+    lv_obj_set_pos(l_cod, 16, D(66, 64));
+    l_cod_s = texto(t_cod, &rn_16, SUAVE, "");
+    lv_obj_set_width(l_cod_s, D(288, 448));
+    lv_obj_set_pos(l_cod_s, 16, D(100, 96));
+    botao(t_cod, 16, D(190, 150), D(288, 448), D(54, 46), &rn_20, "Escrever o código", true, c_codigo);
+    botao(t_cod, 16, D(256, 206), D(288, 448), D(54, 46), &rn_20, "Chave do dono", false, c_chave);
+    botao(t_cod, 16, D(322, 262), D(288, 448), D(54, 46), &rn_20, "Configurar pelo telefone", false, c_wifi);
+    if (!deitada) {
+        l = texto(t_cod, &rn_16, SUAVE, "A chave do dono é só para quem criou a lista: deixa apagar qualquer rádio.");
+        lv_obj_set_width(l, 288);
+        lv_obj_set_pos(l, 16, 392);
+    }
+    ver_cod();
 }
 
 static void c_bt_sim(lv_event_t *e) { c_nao(e); bts_ligar(&o_ap); }
@@ -841,8 +941,8 @@ static void abrir_redes(bool bt)
 }
 static void c_ver_wifi(lv_event_t *e) { abrir_redes(false); }
 static void c_ver_bt(lv_event_t *e) { abrir_redes(true); }
-static void c_sair_redes(lv_event_t *e) { c_nao(e); ir(t_def); }
-static void c_sair_senha(lv_event_t *e) { ir(t_redes); }
+static void c_sair_redes(lv_event_t *e) { c_nao(e); primeira = false; ir(t_def); }
+static void c_sair_senha(lv_event_t *e) { ir(t_que == T_SENHA ? t_redes : t_cod); }
 
 static void linha_rede(int i, const char *nome, const char *info, bool atual)
 {
@@ -1061,6 +1161,11 @@ static void atualizar(lv_timer_t *x)
 
     if (lv_scr_act() == t_redes) ver_redes();
     if (lv_scr_act() == t_ctl) ver_ctl();
+    if (lv_scr_act() == t_cod) ver_cod();
+    if (primeira && g_wifi && lv_scr_act() == t_redes && !a_trocar()) {   // a rede deu: falta o código
+        lista_codigo(t, sizeof t);
+        if (t[0]) { primeira = false; ir(t_tocar); } else c_ver_cod(NULL);
+    }
 
     int h, m, ds, d, me;
     if (hora_ler(&h, &m, &ds, &d, &me)) {
@@ -1107,7 +1212,7 @@ static void atualizar(lv_timer_t *x)
         lv_obj_set_style_text_color(l_wifi, s == 0 ? MAU : s == 1 ? COR : SUAVE, 0);
     }
     const char *no = lig_nome();
-    snprintf(t, sizeof t, "Wi-Fi: %s%s\nPlaquinha: %s%s\n%d rádios. Programa " VERSAO, g_cfg.ssid, g_wifi ? "" : " (desligado)",
+    snprintf(t, sizeof t, "Wi-Fi: %s%s\nPlaquinha: %s%s\n%d rádios. Programa " VERSAO, g_cfg.ssid[0] ? g_cfg.ssid : "por escolher", g_wifi || !g_cfg.ssid[0] ? "" : " (desligado)",
              !lig_ha() ? "não ligada" : lig_bluetooth() ? "ligada a " : "à procura de ", !lig_ha() ? "" : no[0] ? no : lig_bluetooth() ? "um rádio" : "um Pioneer", r.n);
     size_t z = strlen(t);
     if (lig_ha()) z += snprintf(t + z, sizeof t - z, " / %s", lig_versao()[0] ? lig_versao() : "antigo");
@@ -1127,7 +1232,7 @@ static void atualizar(lv_timer_t *x)
 static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
 {
     deitada = lv_disp_get_hor_res(NULL) > lv_disp_get_ver_res(NULL);
-    lv_obj_t *velhas[9] = {t_tocar, t_lista, t_def, t_eq, t_cor, t_busca, t_redes, t_senha, t_ctl};
+    lv_obj_t *velhas[] = {t_tocar, t_lista, t_def, t_eq, t_cor, t_busca, t_redes, t_senha, t_ctl, t_cod};
     v_lista = ~0u;
     marcada = era_mau = wifi_ant = guardar_ant = fav_ant = -1;
     fav_idx = -2;
@@ -1212,7 +1317,7 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     botao(t_def, 16, D(258, 230), D(110, PQ(100, 108)), D(44, 40), &rn_20, LV_SYMBOL_WIFI "  Wi-Fi", false, c_ver_wifi);
     botao(t_def, D(134, PQ(124, 132)), D(258, 230), D(170, PQ(156, 166)), D(44, 40), &rn_20, LV_SYMBOL_BLUETOOTH "  Bluetooth", false, c_ver_bt);
     botao(t_def, 16, D(308, 274), D(110, PQ(100, 108)), D(44, 40), &rn_20, "Telefone", false, c_ver_ctl);
-    botao(t_def, D(134, PQ(124, 132)), D(308, 274), D(170, PQ(156, 166)), D(44, 40), &rn_20, D("Código da lista", "Cód. da lista"), false, c_wifi);
+    botao(t_def, D(134, PQ(124, 132)), D(308, 274), D(170, PQ(156, 166)), D(44, 40), &rn_20, D("Código da lista", "Cód. da lista"), false, c_ver_cod);
     l_def = texto(t_def, &rn_16, SUAVE, "");
     lv_obj_set_width(l_def, D(288, PQ(176, 168)));
     lv_obj_set_pos(l_def, D(16, PQ(292, 308)), D(358, 58));
@@ -1230,9 +1335,10 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     tela_cor();
     tela_redes();
     tela_ctl();
+    tela_cod();
     atualizar(NULL);
     lv_scr_load(nas_cores ? t_cor : t_tocar);
-    for (int i = 0; i < 9; i++) if (velhas[i]) lv_obj_del(velhas[i]);
+    for (int i = 0; i < 10; i++) if (velhas[i]) lv_obj_del(velhas[i]);
 }
 
 static void ler_cores(void)
@@ -1249,7 +1355,9 @@ void ui_iniciar(void)
 {
     ler_cores();
     montar(false);
-    abertura(COR, FUNDO, t_tocar);
+    primeira = !g_cfg.ssid[0];
+    if (primeira) abrir_redes(false);
+    abertura(COR, FUNDO, primeira ? t_redes : t_tocar);
     lv_timer_create(atualizar, 300, NULL);
     lv_timer_create(barras, 60, NULL);
 }

@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSAO     "0.12.1"
+#define VERSAO     "0.13.0"
 #ifndef PLACA
 #define PLACA 35
 #endif
@@ -84,6 +84,8 @@ void fav_so_por(bool sim);
 int  fav_seguinte(int i, int sentido, int n);   // próxima rádio da lista de n (só favoritas, se for o caso)
 void lista_codigo(char *out, size_t max);
 bool lista_guardar_codigo(const char *c); // "" apaga
+typedef enum { LS_NADA, LS_BAIXA, LS_OK, LS_NAO_HA, LS_FALHOU } lsit_t;   // como correu a última descarga
+lsit_t lista_situacao(void);
 
 // radio.c
 typedef enum { R_SEM_WIFI, R_LISTA, R_LIGAR, R_CARREGAR, R_TOCAR, R_ERRO, R_PARADA, R_FORMATO } rest_t;
@@ -151,6 +153,7 @@ void busca_fazer(void);            // na tarefa de atualizar.c
 void nuvem_pedir(int daqui_s);
 bool chave_guardar(const char *c);       // chave do dono, dada pelo app; "" apaga
 void dono_iniciar(void);
+void dono_mudou(void);                   // código ou chave novos, com a rádio a andar
 int  dono_estado(void);                  // 0 sem chave, 1 por confirmar, 2 é o dono, 3 chave errada
 bool nuvem_na_hora(void);
 void nuvem_fazer(void);            // na tarefa de atualizar.c

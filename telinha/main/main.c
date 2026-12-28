@@ -81,6 +81,7 @@ static unsigned livre_kb(void) { return heap_caps_get_free_size(MALLOC_CAP_INTER
 bool wifi_diz(char *o, size_t n)
 {
     int m = s_motivo;
+    if (!g_cfg.ssid[0]) { snprintf(o, n, "Escolha a rede em Ajustes > Wi-Fi."); return true; }
     switch (m) {
     case 0:
         snprintf(o, n, "Ligando ao Wi-Fi \"%s\"...", g_cfg.ssid);
@@ -130,7 +131,7 @@ static void procurar(void)
     ESP_LOGI(TAG, "procura: %d redes; \"%s\" sinal %d canal %d", n, g_cfg.ssid, sinal, canal);
 }
 
-static void wifi_ligar(void) { s_a_ligar = true; if (esp_wifi_connect() != ESP_OK) s_a_ligar = false; }
+static void wifi_ligar(void) { if (!g_cfg.ssid[0]) return; s_a_ligar = true; if (esp_wifi_connect() != ESP_OK) s_a_ligar = false; }
 
 static void por_rede(void)
 {
@@ -205,7 +206,7 @@ void app_main(void)
         nvs_close(h);
     }
     lista_iniciar();
-    bool config = !g_cfg.ssid[0];
+    bool config = false;                  // sem Wi-Fi guardado, a tela abre logo na escolha da rede
     if (num_ler("pedir", 0)) { config = true; num_gravar("pedir", 0); }
     ESP_LOGI(TAG, "RadioNet telinha " VERSAO ", arranque %d, modo %s, PSRAM livre %u", esp_reset_reason(),
              config ? "configuração" : "rádio", (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
@@ -263,7 +264,7 @@ void app_main(void)
         if (viva < 100 && ++viva == 100) esp_ota_mark_app_valid_cancel_rollback();   // 10 s a funcionar: este programa fica
         if (++dec < 10 || config) continue;
         dec = 0;
-        if (g_wifi) tent = 0;
+        if (g_wifi || !g_cfg.ssid[0]) tent = 0;
         else if (s_a_ligar) {                                 // não interromper uma ligação a meio
             if (++tent >= 25) { tent = 0; s_a_ligar = false; esp_wifi_disconnect(); }
         } else if (++tent >= 3) {
