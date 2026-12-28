@@ -7,7 +7,9 @@
 #include "driver/spi_master.h"
 #include "esp_heap_caps.h"
 #include "esp_lcd_panel_io.h"
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -21,28 +23,19 @@
 #define P_SCK 12
 #define P_MOSI 11
 #define P_LUZ 45
-#define P_SDA 16
-#define P_SCL 15
 #define P_TOQUE_RST 18
 
 static esp_lcd_panel_io_handle_t s_io;
-static i2c_master_bus_handle_t s_i2c;
-static i2c_master_dev_handle_t s_ft;
+static volatile uint32_t s_ponto;   // o que a tarefa do toque leu: 1 << 31 com dedo, x << 16, y
+static volatile int s_onde;         // o que a tarefa da tela está a fazer, para o vigia dizer
+static volatile uint32_t s_vivo;
+static RTC_NOINIT_ATTR uint32_t s_travou, s_travou_n;
 static SemaphoreHandle_t s_mx;
 static lv_disp_drv_t s_drv;
 static lv_disp_t *s_disp;
 static lv_indev_t *s_dedo;
 static lv_disp_rot_t s_rot;
 static int s_max_ms = 30, s_passo = 5;
-
-i2c_master_bus_handle_t placa_i2c(void)
-{
-    if (s_i2c) return s_i2c;
-    i2c_master_bus_config_t c = {.i2c_port = I2C_NUM_0, .sda_io_num = P_SDA, .scl_io_num = P_SCL, .clk_source = I2C_CLK_SRC_DEFAULT,
-                                 .glitch_ignore_cnt = 7, .flags.enable_internal_pullup = true};
-    if (i2c_new_master_bus(&c, &s_i2c) != ESP_OK) s_i2c = NULL;
-    return s_i2c;
-}
 
 // ------------------------------------------------------------ luz
 esp_err_t bsp_display_brightness_set(int v)
@@ -75,9 +68,22 @@ static bool enviada(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t 
 static void enviar(lv_disp_drv_t *d, const lv_area_t *a, lv_color_t *p)
 {
     const uint8_t x[4] = {a->x1 >> 8, a->x1, a->x2 >> 8, a->x2}, y[4] = {a->y1 >> 8, a->y1, a->y2 >> 8, a->y2};
+    s_onde = 2;
     cmd(0x2A, x, 4);
     cmd(0x2B, y, 4);
+    s_onde = 3;
     if (esp_lcd_panel_io_tx_color(s_io, 0x2C, p, lv_area_get_size(a) * sizeof *p) != ESP_OK) lv_disp_flush_ready(d);
+    s_onde = 1;
+}
+static void a_espera(lv_disp_drv_t *d)   // a faixa anterior ainda vai a caminho (4 ms cada)
+{
+    static uint32_t t0;
+    static int n;
+    s_onde = 4;
+    uint32_t a = esp_timer_get_time() / 1000;
+    if (!n++ || a - t0 > 1000) { t0 = a; n = 1; }
+    else if (a - t0 > 500) { ESP_LOGE(TAG, "faixa perdida"); d->draw_buf->flushing = 0; n = 0; }
+    vTaskDelay(1);
 }
 static void tela_iniciar(void)
 {
@@ -103,35 +109,49 @@ static void tela_iniciar(void)
     cmd(0x29, NULL, 0);
 }
 
-// ------------------------------------------------------------ toque
+// ------------------------------------------------------------ toque (tarefa própria: a tela nunca espera por ele)
+static void acordar_toque(void)
+{
+    gpio_set_level(P_TOQUE_RST, 0);
+    vTaskDelay(pdMS_TO_TICKS(10));
+    gpio_set_level(P_TOQUE_RST, 1);
+    vTaskDelay(pdMS_TO_TICKS(300));
+}
+static void ler_toque(int *mau)
+{
+    uint8_t b[5];
+    if (!fios_ler(0x38, 0x02, b, 5)) {
+        if (++*mau < 3) return;            // uma falha solta não larga o dedo
+        s_ponto = 0;
+        if (*mau >= 25) { ESP_LOGW(TAG, "o toque não responde: recomeça"); acordar_toque(); *mau = 3; }
+        return;
+    }
+    *mau = 0;
+    int n = b[0] & 15, x = (b[1] & 15) << 8 | b[2], y = (b[3] & 15) << 8 | b[4];
+    if (n < 1 || n > 2) { s_ponto = 0; return; }
+    s_ponto = 1u << 31 | (uint32_t)LV_CLAMP(0, x, L - 1) << 16 | LV_CLAMP(0, y, A - 1);
+}
+static void tarefa_toque(void *z)
+{
+    int mau = 0;
+    acordar_toque();
+    while (true) { ler_toque(&mau); vTaskDelay(pdMS_TO_TICKS(15)); }
+}
 static void toque_iniciar(void)
 {
     gpio_config_t g = {.pin_bit_mask = 1ULL << P_TOQUE_RST, .mode = GPIO_MODE_OUTPUT};
     gpio_config(&g);
-    gpio_set_level(P_TOQUE_RST, 0);
-    vTaskDelay(pdMS_TO_TICKS(10));
-    gpio_set_level(P_TOQUE_RST, 1);   // demora uns 300 ms a acordar; até lá não responde e conta como sem dedo
-    const i2c_device_config_t c = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = 0x38, .scl_speed_hz = 400000};
-    if (!placa_i2c() || i2c_master_bus_add_device(placa_i2c(), &c, &s_ft) != ESP_OK) ESP_LOGE(TAG, "sem toque");
+    fios_iniciar();
+    xTaskCreatePinnedToCore(tarefa_toque, "toque", 3072, NULL, 5, NULL, 1);
 }
 static void ler_dedo(lv_indev_drv_t *d, lv_indev_data_t *o)
 {
     static lv_point_t ult;
-    static uint8_t mau;
-    const uint8_t reg = 0x02;
-    uint8_t b[5] = {0};
+    uint32_t p = s_ponto;
     o->state = LV_INDEV_STATE_RELEASED;
     o->point = ult;
-    if (!s_ft) return;
-    if (i2c_master_transmit_receive(s_ft, &reg, 1, b, 5, 20) != ESP_OK) {
-        if (++mau == 100) ESP_LOGW(TAG, "o toque não responde");
-        return;
-    }
-    mau = 0;
-    int n = b[0] & 15, x = (b[1] & 15) << 8 | b[2], y = (b[3] & 15) << 8 | b[4];
-    if (n < 1 || n > 2) return;
-    x = LV_CLAMP(0, x, L - 1);
-    y = LV_CLAMP(0, y, A - 1);
+    if (!(p >> 31)) return;
+    int x = p >> 16 & 0x7FFF, y = p & 0xFFFF;
     switch (s_rot) {
     case LV_DISP_ROT_90:  ult.x = y;         ult.y = L - 1 - x; break;
     case LV_DISP_ROT_180: ult.x = L - 1 - x; ult.y = A - 1 - y; break;
@@ -145,13 +165,35 @@ static void ler_dedo(lv_indev_drv_t *d, lv_indev_data_t *o)
 // ------------------------------------------------------------ LVGL
 bool bsp_display_lock(uint32_t ms) { return xSemaphoreTakeRecursive(s_mx, ms ? pdMS_TO_TICKS(ms) : portMAX_DELAY) == pdTRUE; }
 void bsp_display_unlock(void) { xSemaphoreGiveRecursive(s_mx); }
-static void tique(void *x) { lv_tick_inc(s_passo); }
+// O vigia: se a tarefa da tela não der sinal durante 12 s, guarda o que ela estava a fazer e reinicia (a rádio volta sozinha).
+#define MARCA 0x7E1A0000u
+static void tique(void *x)
+{
+    static uint32_t era, ha;
+    lv_tick_inc(s_passo);
+    if (s_vivo != era) { era = s_vivo; ha = 0; }
+    else if ((ha += s_passo) > 12000) {
+        s_travou_n = (s_travou & 0xFFFF0000u) == MARCA ? s_travou_n + 1 : 1;
+        s_travou = MARCA | s_onde;
+        esp_restart();
+    }
+}
+int placa_travou(int *n)
+{
+    if ((s_travou & 0xFFFF0000u) != MARCA) return -1;
+    *n = s_travou_n;
+    return s_travou & 0xFFFF;
+}
 static void tarefa(void *x)
 {
     while (true) {
+        s_onde = 5;                    // à espera de outra tarefa
         bsp_display_lock(0);
+        s_onde = 1;
         uint32_t t = lv_timer_handler();
         bsp_display_unlock();
+        s_onde = 0;
+        s_vivo++;
         vTaskDelay(pdMS_TO_TICKS(t < 1 ? 1 : t > s_max_ms ? s_max_ms : t));
     }
 }
@@ -187,6 +229,7 @@ lv_disp_t *bsp_display_start_with_config(const bsp_display_cfg_t *c)
     lv_disp_drv_init(&s_drv);
     medidas();
     s_drv.flush_cb = enviar;
+    s_drv.wait_cb = a_espera;
     s_drv.draw_buf = &db;
     s_disp = lv_disp_drv_register(&s_drv);
     lv_indev_drv_init(&in);

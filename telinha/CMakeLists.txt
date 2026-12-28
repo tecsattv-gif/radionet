@@ -1,11 +1,12 @@
 cmake_minimum_required(VERSION 3.16)
-set(PROJECT_VER "0.13.1")
+set(PROJECT_VER "0.13.2")
 # Placa: 35 = JC3248W535C (3,5"), 28 = ES3C28P (2,8"). Ex.: idf.py -B build28 -D PLACA=28 build
 set(PLACA 35 CACHE STRING "35 ou 28")
 set(EXTRA_COMPONENT_DIRS "${CMAKE_SOURCE_DIR}/placas/${PLACA}")
 if(PLACA EQUAL 28)
     set(SDKCONFIG "${CMAKE_BINARY_DIR}/sdkconfig")
     set(NOME radionet-telinha28)
+    set(SDKCONFIG_DEFAULTS "${CMAKE_SOURCE_DIR}/sdkconfig.defaults;${CMAKE_SOURCE_DIR}/placas/28/sdkconfig.defaults")
 else()
     set(NOME radionet-telinha)
 endif()

@@ -8,6 +8,7 @@
 #include "fio.h"
 #include "abertura.h"
 #include "tela.h"
+#include "pinos.h"
 
 #define LUPA "\xEF\x80\x82"
 #define CORACAO "\xEF\x80\x84"
@@ -1221,6 +1222,8 @@ static void atualizar(lv_timer_t *x)
     if (q[0]) z += snprintf(t + z, sizeof t - z, "\n%s", q);
     int dn = dono_estado();
     if (dn > 1 && z < sizeof t) snprintf(t + z, sizeof t - z, "\n%s", dn == 2 ? "Dono da lista" : "Chave do dono errada");
+    int vz, tv = placa_travou(&vz);
+    if (tv >= 0 && strlen(t) + 30 < sizeof t) snprintf(t + strlen(t), sizeof t - strlen(t), "\nReiniciei %dx: travou [%d]", vz, tv);
     por(l_prog, atualizar_pronta() ? "Reiniciar" : LV_SYMBOL_REFRESH "  Programa");
     por(l_def, t);
     int g = lig_gnd();   // ajuda para descobrir os fios sem multímetro

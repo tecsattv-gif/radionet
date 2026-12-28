@@ -10,4 +10,5 @@
 #define FIO_ACHA_GND 0             // os nomes estão escritos na placa
 #define REFORCO 3.2f               // alto-falante: +10 dB, com os picos seguros (dsp_forte)
 void placa_som_iniciar(void);      // com o relógio do I2S já a andar
+int placa_travou(int *n);          // -1, ou o que a tela fazia quando o vigia reiniciou (e quantas vezes)
 void placa_amp(bool sim);          // liga o amplificador do alto-falante

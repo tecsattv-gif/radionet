@@ -10,4 +10,5 @@
 #define FIO_ACHA_GND 1             // esse encaixe não diz qual é o GND
 #define REFORCO 1.0f               // alto-falante: sem reforço
 static inline void placa_som_iniciar(void) {}
+static inline int placa_travou(int *n) { return -1; }
 static inline void placa_amp(bool sim) {}
