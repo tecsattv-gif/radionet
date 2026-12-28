@@ -63,7 +63,7 @@ static void luz_iniciar(void)
 static void cmd(uint8_t c, const void *d, size_t n) { esp_lcd_panel_io_tx_param(s_io, c, d, n); }
 static void virar(lv_disp_rot_t r)
 {
-    static const uint8_t m[4] = {0x48, 0x28, 0x88, 0xE8};   // em pé, um quarto de volta, ao contrário, três quartos
+    static const uint8_t m[4] = {0x08, 0x68, 0xC8, 0xA8};   // sem o espelho (0x48) dos exemplos: nesta placa saía ao contrário; em pé, um quarto de volta, ao contrário, três quartos
     s_rot = r;
     cmd(0x36, &m[r & 3], 1);
 }

@@ -32,14 +32,16 @@ Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flas
 
 ESP32-S3R8, 16 MB de flash, 8 MB de PSRAM, tela ILI9341V 240x320 com toque FT6336G, conversor de som ES8311, encaixes para alto-falante e bateria.
 
-- **Gravar:** `radionet-telinha28-0.12.0.bin` em `0x0`. Se o PC não vir a placa: segurar BOOT, carregar e largar RESET, largar BOOT. Na atualização automática chama-se `telinha28`.
+- **Gravar:** `radionet-telinha28.bin` em `0x0`. Se o PC não vir a placa: segurar BOOT, carregar e largar RESET, largar BOOT. Na atualização automática chama-se `telinha28`.
 - **Alto-falante:** encaixe **SPEAKER** (até 1,5 W em 8 Ω ou 2 W em 4 Ω). O **BAT** é o da bateria (3,7 V): nunca ligar lá o alto-falante.
 - **Pioneer:** por fios à [plaquinha](../pioneer/README.md), no encaixe **UART**: `5V` ao pino `5V`, `GND` a `GND`, `TXD` e `RXD` aos GPIO `16` e `17` (a ordem destes dois não importa). Nunca pôr o USB na plaquinha com o fio de 5 V ligado. Só com a bateria esse fio dá menos de 4,2 V, e a plaquinha pode não aguentar: com o Pioneer, usar o USB.
 - **Pinos:** tela CS 10, DC 46, SCK 12, MOSI 11, luz 45 (reset comum com a placa); I2C SDA 16, SCL 15 (toque 0x38, som 0x18); reset do toque 18; som MCLK 4, BCLK 5, LRCLK 7, DATA 8; amplificador 1 (liga com 0); UART 43 e 44.
 - **Tela:** a própria ILI9341V gira a imagem (`placas/28/placa/tela.c`). As telas são as mesmas da de 3,5", encolhidas por `main/tela.h`; onde isso não chega usa-se `PQ(normal, pequena)`. Letras `p_12` a `p_32`.
 - **Fontes dos pinos:** esquema do fabricante em lcdwiki.com/2.8inch_ESP32-S3_Display e os repositórios ngttai/esp32_s3_es3c28p e jvduuren/esphome-es3c28p-light-panel.
 
-**0.12.0:** (só para a placa de 2,8") primeira versão nesta placa. Testado: todas as telas no PC nas quatro posições; o envio da imagem e o toque contra uma ILI9341 e um FT6336 de mentira; o programa inteiro em simulação (QEMU) com 57 voltas da tela, rádio e página do telefone. A de 3,5" fica na 0.11.2: as telas dela, comparadas ponto a ponto, não mudaram. **Por confirmar na placa verdadeira:** tela, toque, som e fios.
+**0.12.1:** (só para a placa de 2,8") imagem direita: na 0.12.0 saía espelhada. Confirmado na placa (28 dez 2026), com a 0.12.0: arranca, a tela e as cores funcionam. Por confirmar: a imagem direita, o toque, o som e os fios.
+
+**0.12.0:** (só para a placa de 2,8") primeira versão nesta placa. Testado: todas as telas no PC nas quatro posições; o envio da imagem e o toque contra uma ILI9341 e um FT6336 de mentira; o programa inteiro em simulação (QEMU) com 57 voltas da tela, rádio e página do telefone. A de 3,5" fica na 0.11.2: as telas dela, comparadas ponto a ponto, não mudaram.
 
 **0.11.2:** saída de som "só Pioneer". Alto-falante confirmado na placa.
 
