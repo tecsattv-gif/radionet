@@ -326,7 +326,9 @@ static void som_sair(int16_t *d, size_t fr)
     nb = 0;
     // o alto-falante é um só: junta os dois canais. Volume com curva, para o início não ser alto de mais
     float g = lig_espera() ? 0 : s_vol * s_vol / 20000.0f;   // calado, mas a rádio segue o seu ritmo
-    for (size_t i = 0; i < fr; i++) d[i * 2] = d[i * 2 + 1] = (int16_t)((e[i] + r[i]) * g);
+    for (size_t i = 0; i < fr; i++) e[i] = (e[i] + r[i]) * g;
+    if (REFORCO > 1) dsp_forte(e, fr, REFORCO);
+    for (size_t i = 0; i < fr; i++) d[i * 2] = d[i * 2 + 1] = (int16_t)e[i];
     size_t w;
     i2s_channel_write(s_i2s, d, fr * 4, &w, portMAX_DELAY);
 }

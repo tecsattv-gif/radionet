@@ -77,6 +77,28 @@ void dsp_som(const int16_t *lr, float *e, float *d, size_t fr)
     s_p = p;
 }
 
+// Alto-falante pequeno mais alto: tira os graves que ele não dá (gastavam a folga), sobe tudo e segura os picos.
+void dsp_forte(float *x, size_t n, float sobe)
+{
+    static float z1, z2, g = 1;
+    // passa-altos de 2.ª ordem, 150 Hz (Butterworth, RBJ)
+    static float b0, a1, a2;
+    if (!b0) {
+        float w = 2 * (float)M_PI * 150 / 44100, c = cosf(w), al = sinf(w) / sqrtf(2), a0 = 1 + al;
+        b0 = (1 + c) / 2 / a0; a1 = -2 * c / a0; a2 = (1 - al) / a0;
+    }
+    for (size_t i = 0; i < n; i++) {
+        float v = x[i], y = b0 * v + z1;
+        z1 = -2 * b0 * v - a1 * y + z2;
+        z2 = b0 * v - a2 * y;
+        y *= sobe;
+        float a = fabsf(y);
+        if (a * g > 32000) g = 32000 / a;
+        else if (g < 1) g += (1 - g) * 0.00015f;   // volta em cerca de 0,15 s
+        x[i] = y * g;
+    }
+}
+
 void dsp_barras(uint8_t o[BARRAS])
 {
     static EXT_RAM_BSS_ATTR float re[FFT], im[FFT], jan[FFT], cs[FFT / 2], sn[FFT / 2];

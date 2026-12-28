@@ -39,6 +39,8 @@ ESP32-S3R8, 16 MB de flash, 8 MB de PSRAM, tela ILI9341V 240x320 com toque FT633
 - **Tela:** a própria ILI9341V gira a imagem (`placas/28/placa/tela.c`). As telas são as mesmas da de 3,5", encolhidas por `main/tela.h`; onde isso não chega usa-se `PQ(normal, pequena)`. Letras `p_12` a `p_32`.
 - **Fontes dos pinos:** esquema do fabricante em lcdwiki.com/2.8inch_ESP32-S3_Display e os repositórios ngttai/esp32_s3_es3c28p e jvduuren/esphome-es3c28p-light-panel.
 
+**0.13.1:** (publicada só para a placa de 2,8") alto-falante mais alto: +10 dB, sem os graves abaixo de 150 Hz e com os picos seguros (`dsp_forte`, `REFORCO` em `pinos.h`). Confirmado na placa com a 0.13.0 (28 dez 2026): imagem direita, toque, Wi-Fi, lista de 65 rádios e som, mas baixo. Por confirmar: o som reforçado e os fios.
+
 **0.13.0:** (publicada só para a placa de 2,8") configuração toda na tela: Wi-Fi, código da lista e chave do dono, com o aviso de código errado. Testado no PC nas duas telas, em pé e deitadas, e o arranque em simulação, que apanhou uma falha antiga: um toque nos 0,3 s em que a abertura se desvanece reiniciava a placa (`a_trocar` em `ui.c`). Por confirmar na placa.
 
 **0.12.1:** (só para a placa de 2,8") imagem direita: na 0.12.0 saía espelhada. Confirmado na placa (28 dez 2026), com a 0.12.0: arranca, a tela e as cores funcionam. Por confirmar: a imagem direita, o toque, o som e os fios.
