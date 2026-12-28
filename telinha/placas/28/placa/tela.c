@@ -29,6 +29,7 @@ static esp_lcd_panel_io_handle_t s_io;
 static volatile uint32_t s_ponto;   // o que a tarefa do toque leu: 1 << 31 com dedo, x << 16, y
 static volatile int s_onde;         // o que a tarefa da tela está a fazer, para o vigia dizer
 static volatile uint32_t s_vivo;
+static uint32_t s_envio;           // quando saiu a última faixa (ms)
 static RTC_NOINIT_ATTR uint32_t s_travou, s_travou_n;
 static SemaphoreHandle_t s_mx;
 static lv_disp_drv_t s_drv;
@@ -72,17 +73,14 @@ static void enviar(lv_disp_drv_t *d, const lv_area_t *a, lv_color_t *p)
     cmd(0x2A, x, 4);
     cmd(0x2B, y, 4);
     s_onde = 3;
+    s_envio = esp_timer_get_time() / 1000;
     if (esp_lcd_panel_io_tx_color(s_io, 0x2C, p, lv_area_get_size(a) * sizeof *p) != ESP_OK) lv_disp_flush_ready(d);
     s_onde = 1;
 }
 static void a_espera(lv_disp_drv_t *d)   // a faixa anterior ainda vai a caminho (4 ms cada)
 {
-    static uint32_t t0;
-    static int n;
     s_onde = 4;
-    uint32_t a = esp_timer_get_time() / 1000;
-    if (!n++ || a - t0 > 1000) { t0 = a; n = 1; }
-    else if (a - t0 > 500) { ESP_LOGE(TAG, "faixa perdida"); d->draw_buf->flushing = 0; n = 0; }
+    if (d->draw_buf->flushing && (uint32_t)(esp_timer_get_time() / 1000) - s_envio > 500) { ESP_LOGE(TAG, "faixa perdida"); d->draw_buf->flushing = 0; }
     vTaskDelay(1);
 }
 static void tela_iniciar(void)

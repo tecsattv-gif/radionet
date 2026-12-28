@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSAO     "0.13.2"
+#define VERSAO     "0.13.3"
 #ifndef PLACA
 #define PLACA 35
 #endif
