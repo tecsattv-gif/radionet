@@ -5,3 +5,4 @@ components/lvgl/
 components/esp_audio_codec/
 managed_components/
 *.bin
+build28/

@@ -1,10 +1,18 @@
 #pragma once
-// RadioNet na telinha JC3248W535C (ESP32-S3, tela de 3,5" e alto-falante).
+// RadioNet com tela, nas placas JC3248W535C (3,5", PLACA 35) e ES3C28P (2,8", PLACA 28).
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSAO     "0.11.2"
+#define VERSAO     "0.12.0"
+#ifndef PLACA
+#define PLACA 35
+#endif
+#if PLACA == 28
+#define NOME_NOVO  "telinha28"     // nome do programa em atualizacao/
+#else
+#define NOME_NOVO  "telinha"
+#endif
 #define URL_PADRAO "http://centova5.transmissaodigital.com:8110/"   // Studio Souto Sertanejo Raiz
 #define AP_NOME    "RadioNet-Tela"
 #define AP_SENHA   "radionet1"

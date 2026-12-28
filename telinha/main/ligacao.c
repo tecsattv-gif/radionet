@@ -1,7 +1,8 @@
-// Fios até à plaquinha do Bluetooth: IO17 e IO18 do encaixe de 4 pinos. Descobre sozinha qual dos dois é qual:
+// Fios até à plaquinha do Bluetooth: FIO_A e FIO_B (pinos.h de cada placa). Descobre sozinha qual dos dois é qual:
 // só escuta (não manda nada) até ouvir a plaquinha num deles; aí usa o outro para falar.
 #include "comum.h"
 #include "fio.h"
+#include "pinos.h"
 #include <stdio.h>
 #include <string.h>
 #include "driver/gpio.h"
@@ -16,7 +17,7 @@
 
 #define TAG "fios"
 #define PORTA UART_NUM_1
-static const int s_pino[2] = {17, 18};
+static const int s_pino[2] = {FIO_A, FIO_B};
 static volatile int64_t s_viu;
 static volatile fio_estado_t s_est;
 static volatile int s_saida;           // 0 Pioneer se houver, 1 só alto-falante, 2 só Pioneer
@@ -257,7 +258,7 @@ static void tarefa(void *x)
         } else {
             // teste dos fios: um fio encostado ao GND lê sempre 0
             for (int k = 0; k < 2; k++) baixo[k] = gpio_get_level(s_pino[k]) ? 0 : baixo[k] + 1;
-            s_gnd = baixo[0] > 12 && baixo[1] <= 12 ? 17 : baixo[1] > 12 && baixo[0] <= 12 ? 18 : 0;
+            if (FIO_ACHA_GND) s_gnd = baixo[0] > 12 && baixo[1] <= 12 ? 17 : baixo[1] > 12 && baixo[0] <= 12 ? 18 : 0;
             if (a - mudou > 300000) { mudou = a; i = !i; escutar(i); }
         }
     }

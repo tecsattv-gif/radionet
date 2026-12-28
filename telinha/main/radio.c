@@ -3,6 +3,7 @@
 #include "util.h"
 #include "dsp.h"
 #include "fio.h"
+#include "pinos.h"
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,9 +22,6 @@
 #include "freertos/task.h"
 
 #define TAG "radio"
-#define PINO_BCLK 42
-#define PINO_LRC  2
-#define PINO_DADOS 41
 #define RES_N     (256 * 1024)   // som comprimido na PSRAM: 16 s a 128 kbps
 
 // Reserva: um só escritor (tarefa_rede) e um só leitor (tarefa_som)
@@ -315,6 +313,7 @@ static void som_sair(int16_t *d, size_t fr)
     static int16_t bl[FIO_FR * 2];
     static size_t nb;
     dsp_som(d, e, r, fr);
+    placa_amp(!NA_SAIDA_BT);
     if (lig_ativa()) {   // para o Pioneer: estéreo, em blocos certos, ao ritmo da plaquinha
         float g = s_volbt * s_volbt / 10000.0f;
         for (size_t i = 0; i < fr; i++) {
@@ -573,10 +572,11 @@ void radio_iniciar(void)
     i2s_std_config_t sc = {
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(44100),
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
-        .gpio_cfg = {.mclk = I2S_GPIO_UNUSED, .bclk = PINO_BCLK, .ws = PINO_LRC, .dout = PINO_DADOS, .din = I2S_GPIO_UNUSED},
+        .gpio_cfg = {.mclk = PINO_MCLK, .bclk = PINO_BCLK, .ws = PINO_LRC, .dout = PINO_DADOS, .din = I2S_GPIO_UNUSED},
     };
     ESP_ERROR_CHECK(i2s_channel_init_std_mode(s_i2s, &sc));
     ESP_ERROR_CHECK(i2s_channel_enable(s_i2s));
+    placa_som_iniciar();
     s_n = lista_total();
     char c[24];
     lista_codigo(c, sizeof c);

@@ -1,8 +1,10 @@
-# RadioNet telinha (JC3248W535C)
+# RadioNet telinha (JC3248W535C e ES3C28P)
 
 Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flash, 8 MB de PSRAM, tela AXS15231B 320x480 com toque). O som sai no alto-falante ligado à própria tela. A ESP32-S3 não tem o Bluetooth clássico de que o rádio do caminhão precisa: para isso liga-se por fios à [plaquinha do Pioneer](../pioneer/README.md).
 
-- **Gravar:** `radionet-telinha-0.11.2.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
+**Duas placas, um programa:** a de 3,5" JC3248W535C e a de 2,8" ES3C28P da LCDWIKI (ver [abaixo](#placa-de-28-es3c28p)). As funções são as mesmas. O que é de cada placa está em `placas/35` e `placas/28` (tela, toque, som e `pinos.h`). **Os arquivos não se trocam:** o de uma placa não funciona na outra.
+
+- **Gravar:** `radionet-telinha-0.11.2.bin` (a de 3,5") no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
 - **Configurar:** Wi-Fi `RadioNet-Tela`, senha `radionet1`, página `http://192.168.4.1`: hotspot (2,4 GHz) e código da lista do app WebRádio. Para voltar aqui: Ajustes > Código da lista, ou BOOT durante 3 s.
 - **Controle pelo telefone:** Ajustes > Telefone mostra um QR code; com o telefone na mesma rede (hotspot ou Wi-Fi), abre no navegador uma página para trocar de rádio, tocar e parar, volume, equalizador e favoritas (`controle.c`, `controle.html`). Só entra quem tem o código de 6 letras; "Novo código" tira o acesso a quem já entrou. Só liga depois de se abrir essa tela a primeira vez, e pode desligar-se lá. É http na rede local, não funciona de fora dela nem em redes que isolam os aparelhos (alguns Wi-Fi públicos). Ordens: `GET /e` (estado), `GET /l` (lista), `POST /o?x=ordem&v=valor&b=banda&l=lista`, com o cabeçalho `X-Codigo`.
 - **Wi-Fi na tela:** Ajustes > Wi-Fi procura as redes de 2,4 GHz; toca-se numa e escreve-se a senha ali mesmo (`redes.c`). A rede nova só fica guardada se der endereço; com a senha errada ou sem resposta (3 falhas ou 40 s) volta sozinha à anterior e diz porquê. Guarda as senhas das últimas 5 redes. Redes WEP e de empresa não aparecem.
@@ -22,9 +24,22 @@ Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flas
 - **Saída do som:** com a plaquinha ligada ao Pioneer o som vai para lá, em estéreo; senão sai no alto-falante. Cada saída tem o seu volume. Em Ajustes > Som escolhe-se: "Pioneer, se houver", "só alto-falante" ou "só Pioneer" (sem ele, a telinha fica calada).
 - **Alto-falante:** conector de 2 pinos do lado do conector de 8 pinos, o mais perto do USB. O outro conector de 2 pinos, ao lado do furinho, é da **bateria**: não ligar lá o alto-falante.
 - **Pinos:** tela CS 45, CLK 47, D0-D3 21/48/40/39, TE 38, luz 1; toque SDA 4, SCL 8; som BCLK 42, LRCLK 2, DATA 41; BOOT 0.
-- **Compilar:** ESP-IDF 5.5.4, `idf.py build` nesta pasta (sem acesso ao registo de componentes: copiar `lvgl` 8.3.11 e `esp_audio_codec` 2.7.0 para `components/` e usar `IDF_COMPONENT_MANAGER=0`), depois `esptool merge-bin -o radionet-telinha.bin @flash_args` em `build`. `fontes.sh` refaz as letras.
-- **Toque fantasma:** o sensor às vezes sente um dedo que não está lá, sempre no mesmo ponto, e os botões deixam de responder. Desde a 0.7.2, um toque parado 3 s no mesmo ponto é ignorado (`components/placa/toque.c`) e o resto da tela continua a funcionar. Se mesmo assim ficar preso: tirar da energia 10 s e ligar sem encostar na tela.
-- **Tela e toque:** `components/placa` vem do exemplo do fabricante (Espressif, Apache-2.0), pelo repositório NorthernMan54/JC3248W535EN.
+- **Compilar:** ESP-IDF 5.5.4, `idf.py build` nesta pasta (3,5") ou `idf.py -B build28 -D PLACA=28 build` (2,8") (sem acesso ao registo de componentes: copiar `lvgl` 8.3.11 e `esp_audio_codec` 2.7.0 para `components/` e usar `IDF_COMPONENT_MANAGER=0`), depois `esptool merge-bin -o radionet-telinha.bin @flash_args` em `build`. `fontes.sh` refaz as letras.
+- **Toque fantasma:** o sensor às vezes sente um dedo que não está lá, sempre no mesmo ponto, e os botões deixam de responder. Desde a 0.7.2, um toque parado 3 s no mesmo ponto é ignorado (`placas/35/placa/toque.c`) e o resto da tela continua a funcionar. Se mesmo assim ficar preso: tirar da energia 10 s e ligar sem encostar na tela.
+- **Tela e toque:** `placas/35/placa` vem do exemplo do fabricante (Espressif, Apache-2.0), pelo repositório NorthernMan54/JC3248W535EN.
+
+## Placa de 2,8" (ES3C28P)
+
+ESP32-S3R8, 16 MB de flash, 8 MB de PSRAM, tela ILI9341V 240x320 com toque FT6336G, conversor de som ES8311, encaixes para alto-falante e bateria.
+
+- **Gravar:** `radionet-telinha28-0.12.0.bin` em `0x0`. Se o PC não vir a placa: segurar BOOT, carregar e largar RESET, largar BOOT. Na atualização automática chama-se `telinha28`.
+- **Alto-falante:** encaixe **SPEAKER** (até 1,5 W em 8 Ω ou 2 W em 4 Ω). O **BAT** é o da bateria (3,7 V): nunca ligar lá o alto-falante.
+- **Pioneer:** por fios à [plaquinha](../pioneer/README.md), no encaixe **UART**: `5V` ao pino `5V`, `GND` a `GND`, `TXD` e `RXD` aos GPIO `16` e `17` (a ordem destes dois não importa). Nunca pôr o USB na plaquinha com o fio de 5 V ligado. Só com a bateria esse fio dá menos de 4,2 V, e a plaquinha pode não aguentar: com o Pioneer, usar o USB.
+- **Pinos:** tela CS 10, DC 46, SCK 12, MOSI 11, luz 45 (reset comum com a placa); I2C SDA 16, SCL 15 (toque 0x38, som 0x18); reset do toque 18; som MCLK 4, BCLK 5, LRCLK 7, DATA 8; amplificador 1 (liga com 0); UART 43 e 44.
+- **Tela:** a própria ILI9341V gira a imagem (`placas/28/placa/tela.c`). As telas são as mesmas da de 3,5", encolhidas por `main/tela.h`; onde isso não chega usa-se `PQ(normal, pequena)`. Letras `p_12` a `p_32`.
+- **Fontes dos pinos:** esquema do fabricante em lcdwiki.com/2.8inch_ESP32-S3_Display e os repositórios ngttai/esp32_s3_es3c28p e jvduuren/esphome-es3c28p-light-panel.
+
+**0.12.0:** (só para a placa de 2,8") primeira versão nesta placa. Testado: todas as telas no PC nas quatro posições; o envio da imagem e o toque contra uma ILI9341 e um FT6336 de mentira; o programa inteiro em simulação (QEMU) com 57 voltas da tela, rádio e página do telefone. A de 3,5" fica na 0.11.2: as telas dela, comparadas ponto a ponto, não mudaram. **Por confirmar na placa verdadeira:** tela, toque, som e fios.
 
 **0.11.2:** saída de som "só Pioneer". Alto-falante confirmado na placa.
 

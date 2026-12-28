@@ -1,6 +1,6 @@
 # Web rádio por Bluetooth no rádio do caminhão
 
-**Versão com tela:** a pasta [`telinha`](telinha/README.md) tem outro programa, para a tela de 3,5" JC3248W535C (ESP32-S3), que toca no alto-falante. Com a pasta [`pioneer`](pioneer/README.md) numa ESP32 comum, ligada por fios, a telinha toca também no Pioneer.
+**Versão com tela:** a pasta [`telinha`](telinha/README.md) tem outro programa, para as telas de 3,5" JC3248W535C e de 2,8" ES3C28P (ESP32-S3), que toca no alto-falante. Com a pasta [`pioneer`](pioneer/README.md) numa ESP32 comum, ligada por fios, a telinha toca também no Pioneer.
 
 Programa só para a **ESP32-WROOM-32D**. Baixa uma web rádio pelo hotspot do celular e manda o som por Bluetooth (A2DP) ao rádio do caminhão, como se fosse um telefone.
 

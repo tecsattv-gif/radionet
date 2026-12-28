@@ -7,6 +7,13 @@
 #include <stdio.h>
 #include <string.h>
 
+#if PLACA == 28
+#define M(grande, pequena) (pequena)   // medida em cada placa
+#define rn_16 p_12
+#define rn_20 p_14
+#else
+#define M(grande, pequena) (grande)
+#endif
 LV_FONT_DECLARE(rn_16);
 LV_FONT_DECLARE(rn_20);
 LV_IMG_DECLARE(ab_nome);
@@ -71,7 +78,7 @@ static void ev_dial(lv_event_t *e)
     // traços: três tamanhos, mais acesos perto do ponteiro
     rect(c, k.x1 + 10, meio, k.x2 - 10, meio, mistura(s_cor, apagado, s_luz * 170 / 255), 255);
     for (int i = 0, x = 12; x < s_w - 10; i++, x += 7) {
-        int m = i % 10 == 0 ? 11 : i % 5 == 0 ? 8 : 4;
+        int m = i % 10 == 0 ? M(11, 8) : i % 5 == 0 ? M(8, 6) : M(4, 3);
         int p = 255 - LV_ABS(x - s_x) * 7;
         lv_color_t cor = mistura(s_cor, apagado, s_luz * 190 / 255);
         if (p > 0) cor = mistura(branco, cor, p * s_luz / 255 * 3 / 4);
@@ -84,7 +91,7 @@ static void ev_dial(lv_event_t *e)
             int x = lugar(i, n), p = 255 - LV_ABS(x - s_x) * 5;
             lv_color_t cor = mistura(s_cor, apagado, s_luz * 200 / 255);
             if (p > 0) cor = mistura(branco, cor, p * s_luz / 255);
-            escrever(c, l ? BRASIL[i] : EUROPA[i], k.x1 + x, l ? k.y2 - 29 : k.y1 + 9, cor);
+            escrever(c, l ? BRASIL[i] : EUROPA[i], k.x1 + x, l ? k.y2 - M(29, 22) : k.y1 + M(9, 7), cor);
         }
     }
     // ponteiro com o seu halo
@@ -213,7 +220,7 @@ void abertura(lv_color_t cor, lv_color_t fundo, lv_obj_t *depois)
     lv_obj_clear_flag(s_t, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(s_t, ev_toque, LV_EVENT_CLICKED, NULL);
 
-    const int yn = deit ? 2 : 48, yd = deit ? 124 : 186, yo = deit ? 232 : 316, yr = deit ? 286 : 398;
+    const int yn = deit ? 2 : M(48, 26), yd = deit ? M(124, 94) : M(186, 122), yo = deit ? M(232, 174) : M(316, 208), yr = deit ? M(286, 215) : M(398, 266);
     s_brilho = lv_img_create(s_t);
     lv_img_set_src(s_brilho, &ab_brilho);
     lv_obj_set_style_img_recolor(s_brilho, cor, 0);
@@ -226,7 +233,7 @@ void abertura(lv_color_t cor, lv_color_t fundo, lv_obj_t *depois)
     lv_obj_align(s_nome, LV_ALIGN_TOP_MID, 0, yn);
 
     s_w = W - (deit ? 40 : 16);
-    s_h = 100;
+    s_h = M(100, 76);
     s_ne = deit ? 5 : 4;
     s_nb = deit ? 4 : 3;
     s_x = 14;
@@ -237,10 +244,10 @@ void abertura(lv_color_t cor, lv_color_t fundo, lv_obj_t *depois)
     lv_obj_set_style_radius(s_dial, 10, 0);
     lv_obj_set_style_border_width(s_dial, 2, 0);
     lv_obj_add_event_cb(s_dial, ev_dial, LV_EVENT_DRAW_MAIN_END, NULL);
-    s_onda = caixa((W - s_w) / 2, yo, s_w, deit ? 48 : 70);
+    s_onda = caixa((W - s_w) / 2, yo, s_w, deit ? M(48, 36) : M(70, 48));
     lv_obj_add_event_cb(s_onda, ev_onda, LV_EVENT_DRAW_MAIN, NULL);
     s_conta = linha(&rn_16, deit ? yr + 2 : yr, W - 24);
-    s_radio = linha(&rn_20, deit ? yr : yr + 24, deit ? W - 200 : W - 24);
+    s_radio = linha(&rn_20, deit ? yr : yr + M(24, 18), deit ? W - M(200, 150) : W - 24);
     if (deit) {   // a contagem fica ao lado, à direita
         lv_obj_set_width(s_conta, 80);
         lv_obj_align(s_conta, LV_ALIGN_TOP_RIGHT, -14, yr + 2);

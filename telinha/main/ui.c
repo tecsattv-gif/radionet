@@ -1,4 +1,4 @@
-// Telas da telinha (LVGL 8.3, 320 x 480 em pé ou 480 x 320 deitada). Só usa funções de comum.h, para se poder simular no PC.
+// Telas da telinha (LVGL 8.3), em medidas de 320 x 480 em pé ou 480 x 320 deitada; tela.h encolhe-as na placa pequena. Só usa funções de comum.h, para se poder simular no PC.
 #include "comum.h"
 #include <stdio.h>
 #include <string.h>
@@ -7,11 +7,8 @@
 #include "dsp.h"
 #include "fio.h"
 #include "abertura.h"
+#include "tela.h"
 
-LV_FONT_DECLARE(rn_16);
-LV_FONT_DECLARE(rn_20);
-LV_FONT_DECLARE(rn_28);
-LV_FONT_DECLARE(rn_44);
 #define LUPA "\xEF\x80\x82"
 #define CORACAO "\xEF\x80\x84"
 
@@ -23,6 +20,11 @@ static const uint32_t c_fundo[4][3] = {   // fundo, botões, trilhos
 static int i_cor, i_fundo;
 static bool deitada;
 #define D(pe, deit) (deitada ? (deit) : (pe))   // medida em pé, medida deitada
+#if PLACA == 28
+#define PQ(normal, pequena) (pequena)           // onde encolher não chega: as letras encolhem menos do que o resto
+#else
+#define PQ(normal, pequena) (normal)
+#endif
 #define COR     lv_color_hex(c_cor[i_cor])
 #define FUNDO   lv_color_hex(c_fundo[i_fundo][0])
 #define CARTAO  lv_color_hex(c_fundo[i_fundo][1])
@@ -246,6 +248,15 @@ static void c_barras(lv_event_t *e)
     lv_obj_invalidate(esp);
 }
 
+#if PLACA == 28
+#define GR_P D(13, 6)              // de barra a barra
+#define GR_L D(9, 4)               // largura
+#define GR_Q 5                     // altura de cada quadradinho com o intervalo
+#else
+#define GR_P D(18, 9)
+#define GR_L D(13, 6)
+#define GR_Q 6
+#endif
 static void c_desenhar(lv_event_t *e)
 {
     lv_draw_ctx_t *dc = lv_event_get_draw_ctx(e);
@@ -256,7 +267,7 @@ static void c_desenhar(lv_event_t *e)
     d.radius = 2;
     int h = lv_area_get_height(&c);
     for (int i = 0; i < BARRAS; i++) {
-        lv_area_t a = {.x1 = c.x1 + i * D(18, 9), .x2 = c.x1 + i * D(18, 9) + D(13, 6)};
+        lv_area_t a = {.x1 = c.x1 + i * GR_P, .x2 = c.x1 + i * GR_P + GR_L};
         d.bg_color = COR;
         a.y2 = c.y2;
         a.y1 = c.y2 - 2 - alt[i] * (h - 6) / 100;
@@ -265,11 +276,11 @@ static void c_desenhar(lv_event_t *e)
             // a música anda quase sempre a meia altura: as cores quentes começam cedo
             static const uint32_t cs[] = {0x22D45A, 0x7FDD2E, 0xC8E020, 0xFFD21F, 0xFFB01F, 0xFF8A1F, 0xFF5F26, 0xFF3B30};
             d.radius = 0;
-            for (int y = c.y2; y >= topo + 1 || y == c.y2; y -= 6) {
+            for (int y = c.y2; y >= topo + 1 || y == c.y2; y -= GR_Q) {
                 int f = (c.y2 - y) * 100 / h;
                 d.bg_color = lv_color_hex(cs[f < 12 ? 0 : LV_MIN((f - 12) / 6 + 1, 7)]);
                 a.y2 = y;
-                a.y1 = LV_MAX(y - 4, topo);
+                a.y1 = LV_MAX(y - GR_Q + 2, topo);
                 lv_draw_rect(dc, &d, &a);
             }
         } else {
@@ -992,18 +1003,18 @@ static void tela_ctl(void)
     lv_obj_set_width(l_ctl, D(288, 232));
     lv_obj_set_pos(l_ctl, 16, D(62, 66));
     qr_txt[0] = 0;
-    qr_ctl = lv_qrcode_create(t_ctl, D(200, 190), lv_color_black(), lv_color_white());
+    qr_ctl = lv_qrcode_create(t_ctl, EM(D(200, 190)), lv_color_black(), lv_color_white());
     lv_obj_set_style_border_color(qr_ctl, lv_color_white(), 0);
-    lv_obj_set_style_border_width(qr_ctl, 12, 0);
-    lv_obj_align(qr_ctl, D(LV_ALIGN_TOP_MID, LV_ALIGN_TOP_RIGHT), D(0, -8), D(110, 58));
+    lv_obj_set_style_border_width(qr_ctl, EM(12), 0);
+    lv_obj_align(qr_ctl, D(LV_ALIGN_TOP_MID, LV_ALIGN_TOP_RIGHT), D(0, -8), D(PQ(110, 115), 58));
     lv_obj_add_flag(qr_ctl, LV_OBJ_FLAG_HIDDEN);
     l_ctl_ip = texto(t_ctl, &rn_20, TEXTO, "");
-    lv_obj_set_pos(l_ctl_ip, 16, D(344, 150));
+    lv_obj_set_pos(l_ctl_ip, 16, D(PQ(344, 347), 150));
     l_ctl_cod = texto(t_ctl, &rn_20, COR, "");
-    lv_obj_set_pos(l_ctl_cod, 16, D(374, 182));
+    lv_obj_set_pos(l_ctl_cod, 16, D(PQ(374, 375), 182));
     lv_obj_t *b = botao(t_ctl, 16, D(414, 266), D(140, 112), 50, &rn_20, "", false, c_ctl);
     l_ctl_b = lv_obj_get_child(b, 0);
-    botao(t_ctl, D(164, 136), D(414, 266), D(140, 112), 50, &rn_16, "Novo código", false, c_ctl_novo);
+    botao(t_ctl, D(164, 136), D(414, 266), D(140, PQ(112, 124)), 50, &rn_16, "Novo código", false, c_ctl_novo);
 }
 
 // ------------------------------------------------------------ de 300 em 300 ms
@@ -1128,9 +1139,9 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     l_hora = texto(t_tocar, &rn_44, TEXTO, "--:--");
     lv_obj_set_pos(l_hora, 14, D(13, 9));
     l_data = texto(t_tocar, &rn_16, TEXTO, "RadioNet");
-    lv_obj_set_pos(l_data, 150, D(12, 8));
+    lv_obj_set_pos(l_data, PQ(150, D(150, 162)), D(12, 8));
     l_wifi = texto(t_tocar, &rn_16, SUAVE, "");
-    lv_obj_set_pos(l_wifi, 150, D(34, 30));
+    lv_obj_set_pos(l_wifi, PQ(150, D(150, 162)), D(34, 30));
     botao(t_tocar, D(262, 422), D(8, 6), 50, 48, &rn_20, LV_SYMBOL_SETTINGS, false, c_def);
 
     b_fav = botao(t_tocar, D(258, 364), D(64, 6), D(54, 50), 48, &rn_28, CORACAO, false, c_fav);
@@ -1141,18 +1152,18 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     l_nome = texto(t_tocar, &rn_28, TEXTO, "");
     lv_label_set_long_mode(l_nome, LV_LABEL_LONG_DOT);
     lv_obj_set_pos(l_nome, 16, D(88, 78));
-    lv_obj_set_size(l_nome, 288, 76);
+    lv_obj_set_size(l_nome, 288, PQ(76, D(82, 76)));
     b_tirar = botao(t_tocar, D(258, 254), D(116, 60), 54, D(44, 50), &rn_20, LV_SYMBOL_TRASH, false, c_tirar);
     lv_obj_add_flag(b_tirar, LV_OBJ_FLAG_HIDDEN);
     l_mus = texto(t_tocar, &rn_20, COR, "");
     lv_label_set_long_mode(l_mus, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(l_mus, 16, D(164, 154));
-    lv_obj_set_size(l_mus, 288, 54);
+    lv_obj_set_pos(l_mus, 16, D(PQ(164, 172), 154));
+    lv_obj_set_size(l_mus, 288, PQ(54, D(58, 54)));
 
     esp = lv_obj_create(t_tocar);
     lv_obj_remove_style_all(esp);
-    lv_obj_set_pos(esp, D(18, 324), D(226, 66));
-    lv_obj_set_size(esp, D(284, 142), D(70, 136));
+    lv_obj_set_pos(esp, D(18, 324), D(PQ(226, 236), 66));
+    lv_obj_set_size(esp, D(284, 142), D(PQ(70, 62), 136));
     lv_obj_clear_flag(esp, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(esp, c_barras, LV_EVENT_CLICKED, NULL);
     lv_obj_add_event_cb(esp, c_desenhar, LV_EVENT_DRAW_MAIN, NULL);
@@ -1188,23 +1199,23 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     botao(t_def, 8, 4, 120, 46, &rn_20, LV_SYMBOL_LEFT " Voltar", false, c_voltar);
     l = texto(t_def, &rn_20, TEXTO, "Ajustes");
     lv_obj_align(l, LV_ALIGN_TOP_RIGHT, -16, 15);
-    botao(t_def, 16, D(58, 54), D(288, 264), D(44, 40), &rn_20, "Tela e cores", false, c_tela_cor);
+    botao(t_def, 16, D(58, 54), D(288, PQ(264, 282)), D(44, 40), &rn_20, "Tela e cores", false, c_tela_cor);
     int fu = num_ler("fuso", 0);
-    b = botao(t_def, 16, D(108, 98), D(288, 264), D(44, 40), &rn_20, saidas[LV_CLAMP(0, num_ler("saida", 0), 2)], false, c_saida);
+    b = botao(t_def, 16, D(108, 98), D(288, PQ(264, 282)), D(44, 40), &rn_20, saidas[LV_CLAMP(0, num_ler("saida", 0), 2)], false, c_saida);
     l_saida = lv_obj_get_child(b, 0);
-    b = botao(t_def, 16, D(158, 142), D(288, 264), D(44, 40), &rn_20, fusos[fu >= 0 && fu < 3 ? fu : 0], false, c_fuso);
+    b = botao(t_def, 16, D(158, 142), D(288, PQ(264, 282)), D(44, 40), &rn_20, fusos[fu >= 0 && fu < 3 ? fu : 0], false, c_fuso);
     l_fuso = lv_obj_get_child(b, 0);
-    b = botao(t_def, 16, D(208, 186), D(110, 100), D(44, 40), &rn_20, LV_SYMBOL_REFRESH "  Lista", false, c_atualizar);
+    b = botao(t_def, 16, D(208, 186), D(110, PQ(100, 108)), D(44, 40), &rn_20, LV_SYMBOL_REFRESH "  Lista", false, c_atualizar);
     l_atual = lv_obj_get_child(b, 0);
-    b = botao(t_def, D(134, 124), D(208, 186), D(170, 156), D(44, 40), &rn_20, LV_SYMBOL_REFRESH "  Programa", false, c_programa);
+    b = botao(t_def, D(134, PQ(124, 132)), D(208, 186), D(170, PQ(156, 166)), D(44, 40), &rn_20, LV_SYMBOL_REFRESH "  Programa", false, c_programa);
     l_prog = lv_obj_get_child(b, 0);
-    botao(t_def, 16, D(258, 230), D(110, 100), D(44, 40), &rn_20, LV_SYMBOL_WIFI "  Wi-Fi", false, c_ver_wifi);
-    botao(t_def, D(134, 124), D(258, 230), D(170, 156), D(44, 40), &rn_20, LV_SYMBOL_BLUETOOTH "  Bluetooth", false, c_ver_bt);
-    botao(t_def, 16, D(308, 274), D(110, 100), D(44, 40), &rn_20, "Telefone", false, c_ver_ctl);
-    botao(t_def, D(134, 124), D(308, 274), D(170, 156), D(44, 40), &rn_20, D("Código da lista", "Cód. da lista"), false, c_wifi);
+    botao(t_def, 16, D(258, 230), D(110, PQ(100, 108)), D(44, 40), &rn_20, LV_SYMBOL_WIFI "  Wi-Fi", false, c_ver_wifi);
+    botao(t_def, D(134, PQ(124, 132)), D(258, 230), D(170, PQ(156, 166)), D(44, 40), &rn_20, LV_SYMBOL_BLUETOOTH "  Bluetooth", false, c_ver_bt);
+    botao(t_def, 16, D(308, 274), D(110, PQ(100, 108)), D(44, 40), &rn_20, "Telefone", false, c_ver_ctl);
+    botao(t_def, D(134, PQ(124, 132)), D(308, 274), D(170, PQ(156, 166)), D(44, 40), &rn_20, D("Código da lista", "Cód. da lista"), false, c_wifi);
     l_def = texto(t_def, &rn_16, SUAVE, "");
-    lv_obj_set_width(l_def, D(288, 176));
-    lv_obj_set_pos(l_def, D(16, 292), D(358, 58));
+    lv_obj_set_width(l_def, D(288, PQ(176, 168)));
+    lv_obj_set_pos(l_def, D(16, PQ(292, 308)), D(358, 58));
     l_fio = texto(t_def, &rn_20, ESCURO, "");
     lv_obj_set_style_bg_color(l_fio, COR, 0);
     lv_obj_set_style_bg_opa(l_fio, LV_OPA_COVER, 0);
@@ -1214,7 +1225,7 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     lv_label_set_long_mode(l_fio, LV_LABEL_LONG_WRAP);
     lv_obj_align(l_fio, LV_ALIGN_BOTTOM_MID, 0, -6);
     lv_obj_add_flag(l_fio, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_style_text_line_space(l_def, 5, 0);
+    lv_obj_set_style_text_line_space(l_def, PQ(5, 0), 0);
 
     tela_cor();
     tela_redes();
@@ -1257,7 +1268,7 @@ void ui_config(void)
     l = texto(t, &rn_20, TEXTO, "Senha:  " AP_SENHA);
     lv_obj_set_pos(l, 16, D(124, 122));
     static const char q[] = "WIFI:T:WPA;S:" AP_NOME ";P:" AP_SENHA ";;";
-    lv_obj_t *c = lv_qrcode_create(t, 150, lv_color_black(), lv_color_white());
+    lv_obj_t *c = lv_qrcode_create(t, EM(150), lv_color_black(), lv_color_white());
     lv_qrcode_update(c, q, sizeof q - 1);
     lv_obj_set_style_border_color(c, lv_color_white(), 0);
     lv_obj_set_style_border_width(c, 8, 0);

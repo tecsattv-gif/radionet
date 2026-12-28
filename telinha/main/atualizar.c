@@ -72,8 +72,8 @@ static bool versoes(char *tela, char *plaq)
     while (n < (int)sizeof b - 1 && (r = esp_http_client_read(h, b + n, sizeof b - 1 - n)) > 0) n += r;
     b[n] = 0;
     esp_http_client_cleanup(h);
-    char *p = strstr(b, "telinha ");
-    if (p) sscanf(p, "telinha %11s", tela);
+    char *p = strstr(b, NOME_NOVO " ");
+    if (p) sscanf(p, NOME_NOVO " %11s", tela);
     p = strstr(b, "plaquinha ");
     if (p) sscanf(p, "plaquinha %11s", plaq);
     if (valor(tela) > 0) return true;
@@ -95,7 +95,7 @@ static bool baixar_tela(const char *v)
 {
     int tam = 0, feito = 0;
     const esp_partition_t *p = esp_ota_get_next_update_partition(NULL);
-    esp_http_client_handle_t h = p ? abrir("telinha.bin", 0, &tam) : NULL;
+    esp_http_client_handle_t h = p ? abrir(NOME_NOVO ".bin", 0, &tam) : NULL;
     if (!h) return false;
     uint8_t *b = heap_caps_malloc(4096, MALLOC_CAP_SPIRAM);
     esp_ota_handle_t o = 0;
@@ -112,13 +112,13 @@ static bool baixar_tela(const char *v)
             if (++quedas > 8 || busca_pendente()) { ok = false; break; }
             vTaskDelay(pdMS_TO_TICKS(3000));
             int resto;
-            h = abrir("telinha.bin", feito, &resto);
+            h = abrir(NOME_NOVO ".bin", feito, &resto);
             if (h && resto != tam - feito) { esp_http_client_cleanup(h); h = NULL; }
             ESP_LOGW(TAG, "caiu aos %d bytes, %s", feito, h ? "continua" : "ainda não deu");
             continue;
         }
         if (!feito) {
-            ok = versao_certa(b, n, v);
+            ok = versao_certa(b, n, v) && !strcmp(((const esp_app_desc_t *)(b + sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t)))->project_name, esp_app_get_description()->project_name);
             if (!ok) strcpy(s_porque, "ainda o arquivo antigo");
             else if (esp_ota_begin(p, OTA_WITH_SEQUENTIAL_WRITES, &o) != ESP_OK) { ok = false; strcpy(s_porque, "erro ao gravar"); }
             aberta = ok;
