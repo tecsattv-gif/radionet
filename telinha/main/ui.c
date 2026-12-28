@@ -378,12 +378,12 @@ static void tela_eq(void)
     }
 }
 
-static const char *const saidas[2] = {"Som: Pioneer, se houver", "Som: só alto-falante"};
+static const char *const saidas[3] = {"Som: Pioneer, se houver", "Som: só alto-falante", "Som: só Pioneer"};
 static void c_saida(lv_event_t *e)
 {
-    int i = !num_ler("saida", 0);
+    int i = (num_ler("saida", 0) + 1) % 3;
     num_gravar("saida", i);
-    lig_so_falante(i);
+    lig_saida(i);
     por(l_saida, saidas[i]);
 }
 
@@ -1070,7 +1070,8 @@ static void atualizar(lv_timer_t *x)
     case R_ERRO:     snprintf(t, sizeof t, "Esta rádio não abriu. Tentando de novo..."); mau = true; break;
     case R_FORMATO:  snprintf(t, sizeof t, "Esta rádio usa um formato de som que a telinha não toca."); mau = true; break;
     case R_PARADA:   snprintf(t, sizeof t, "Parada"); break;
-    default:         snprintf(t, sizeof t, "%s", r.musica[0] ? r.musica : "No ar");
+    default:         if (lig_espera()) { snprintf(t, sizeof t, "Sem som: à espera do Pioneer"); mau = true; break; }
+                     snprintf(t, sizeof t, "%s", r.musica[0] ? r.musica : "No ar");
     }
     int foram = nuvem_enviadas();
     if (foram) avisar(foram == 1 ? "A rádio guardada já está na lista do telefone." : "As rádios guardadas já estão na lista do telefone.");
@@ -1189,7 +1190,7 @@ static void montar(bool nas_cores)   // também refaz tudo quando se muda de cor
     lv_obj_align(l, LV_ALIGN_TOP_RIGHT, -16, 15);
     botao(t_def, 16, D(58, 54), D(288, 264), D(44, 40), &rn_20, "Tela e cores", false, c_tela_cor);
     int fu = num_ler("fuso", 0);
-    b = botao(t_def, 16, D(108, 98), D(288, 264), D(44, 40), &rn_20, saidas[num_ler("saida", 0) != 0], false, c_saida);
+    b = botao(t_def, 16, D(108, 98), D(288, 264), D(44, 40), &rn_20, saidas[LV_CLAMP(0, num_ler("saida", 0), 2)], false, c_saida);
     l_saida = lv_obj_get_child(b, 0);
     b = botao(t_def, 16, D(158, 142), D(288, 264), D(44, 40), &rn_20, fusos[fu >= 0 && fu < 3 ? fu : 0], false, c_fuso);
     l_fuso = lv_obj_get_child(b, 0);

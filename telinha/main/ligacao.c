@@ -19,7 +19,7 @@
 static const int s_pino[2] = {17, 18};
 static volatile int64_t s_viu;
 static volatile fio_estado_t s_est;
-static volatile bool s_so_falante;
+static volatile int s_saida;           // 0 Pioneer se houver, 1 só alto-falante, 2 só Pioneer
 static volatile int s_gnd;             // fio encostado ao GND (17 ou 18), só enquanto procura
 static char s_nome[40], s_versao[12];
 static volatile uint32_t s_fpos;       // atualização da plaquinha: até onde ela recebeu
@@ -38,12 +38,13 @@ static volatile int s_ped_n;           // tamanho; 0 = nenhuma
 static uint8_t s_ped_num;
 
 bool lig_ha(void) { return s_viu && esp_timer_get_time() - s_viu < 500000; }
-bool lig_ativa(void) { return lig_ha() && (s_est.flags & 3) == 3 && !s_so_falante; }
+bool lig_ativa(void) { return lig_ha() && (s_est.flags & 3) == 3 && s_saida != 1; }
+bool lig_espera(void) { return s_saida == 2 && !lig_ativa(); }
 bool lig_bluetooth(void) { return lig_ha() && (s_est.flags & 1); }
 const char *lig_nome(void) { return s_nome; }
 const char *lig_versao(void) { return lig_ha() ? s_versao : ""; }
 int lig_gnd(void) { return s_gnd; }
-void lig_so_falante(bool sim) { s_so_falante = sim; }
+void lig_saida(int i) { s_saida = i; }
 
 // espera por lugar na plaquinha: é ela que marca o ritmo, por isso os relógios nunca se afastam
 bool lig_bloco(const int16_t *pcm)
@@ -271,7 +272,7 @@ static void calar(void)   // antes de reiniciar: nada pendente nos fios quando o
 void lig_iniciar(void)
 {
     esp_register_shutdown_handler(calar);
-    s_so_falante = num_ler("saida", 0);
+    s_saida = num_ler("saida", 0);
     xTaskCreatePinnedToCore(tarefa, "fios", 4096, NULL, 8, NULL, 0);
 }
 

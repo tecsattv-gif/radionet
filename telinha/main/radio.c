@@ -326,7 +326,7 @@ static void som_sair(int16_t *d, size_t fr)
     }
     nb = 0;
     // o alto-falante é um só: junta os dois canais. Volume com curva, para o início não ser alto de mais
-    float g = s_vol * s_vol / 20000.0f;
+    float g = lig_espera() ? 0 : s_vol * s_vol / 20000.0f;   // calado, mas a rádio segue o seu ritmo
     for (size_t i = 0; i < fr; i++) d[i * 2] = d[i * 2 + 1] = (int16_t)((e[i] + r[i]) * g);
     size_t w;
     i2s_channel_write(s_i2s, d, fr * 4, &w, portMAX_DELAY);
@@ -550,10 +550,10 @@ void radio_atualizar_lista(void) { s_lista = true; }
 void radio_volume(int v)
 {
     v = v < 0 ? 0 : v > 100 ? 100 : v;
-    if (lig_ativa()) s_volbt = v; else s_vol = v;
+    if (NA_SAIDA_BT) s_volbt = v; else s_vol = v;
 }
-int radio_volume_atual(void) { return lig_ativa() ? s_volbt : s_vol; }
-void radio_volume_guardar(void) { bool bt = lig_ativa(); num_gravar(bt ? "volbt" : "vol", bt ? s_volbt : s_vol); }
+int radio_volume_atual(void) { return NA_SAIDA_BT ? s_volbt : s_vol; }
+void radio_volume_guardar(void) { bool bt = NA_SAIDA_BT; num_gravar(bt ? "volbt" : "vol", bt ? s_volbt : s_vol); }
 
 void radio_iniciar(void)
 {

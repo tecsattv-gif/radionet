@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VERSAO     "0.11.1"
+#define VERSAO     "0.11.2"
 #define URL_PADRAO "http://centova5.transmissaodigital.com:8110/"   // Studio Souto Sertanejo Raiz
 #define AP_NOME    "RadioNet-Tela"
 #define AP_SENHA   "radionet1"
@@ -112,7 +112,9 @@ bool lig_ativa(void);              // e o som vai para lá
 bool lig_bloco(const int16_t *pcm);
 const char *lig_nome(void);
 int  lig_gnd(void);                // 17 ou 18: esse fio está encostado ao GND
-void lig_so_falante(bool sim);
+void lig_saida(int i);            // 0 Pioneer se houver, 1 só alto-falante, 2 só Pioneer
+bool lig_espera(void);            // só Pioneer, e ele não está: a telinha fica calada
+#define NA_SAIDA_BT (lig_ativa() || lig_espera())   // de quem é o volume que se vê
 const char *lig_versao(void);      // "" = programa antigo, sem atualização pelos fios
 // manda um programa novo à plaquinha; "parar" é consultado pelo caminho
 bool lig_atualizar(const uint8_t *d, uint32_t n, volatile int *pct);

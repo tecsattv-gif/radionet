@@ -115,8 +115,8 @@ static esp_err_t h_estado(httpd_req_t *r)
     json_txt(e.nome, n, sizeof n);
     json_txt(e.musica, m, sizeof m);
     json_txt(lig_nome(), b, sizeof b);
-    snprintf(o, sizeof o, "{\"e\":%d,\"t\":%d,\"i\":%d,\"n\":%d,\"av\":%d,\"nome\":\"%s\",\"m\":\"%s\",\"v\":%d,\"bt\":%d,\"bn\":\"%s\",\"fs\":%d,\"l\":%u,\"q\":[%d,%d,%d,%d,%d]}",
-             e.est, radio_a_tocar(), e.idx, e.n, e.avulsa, n, m, radio_volume_atual(), lig_ativa(), b, fav_so(), s_vl, q[0], q[1], q[2], q[3], q[4]);
+    snprintf(o, sizeof o, "{\"e\":%d,\"t\":%d,\"i\":%d,\"n\":%d,\"av\":%d,\"nome\":\"%s\",\"m\":\"%s\",\"v\":%d,\"bt\":%d,\"bn\":\"%s\",\"es\":%d,\"fs\":%d,\"l\":%u,\"q\":[%d,%d,%d,%d,%d]}",
+             e.est, radio_a_tocar(), e.idx, e.n, e.avulsa, n, m, radio_volume_atual(), lig_ativa(), b, lig_espera(), fav_so(), s_vl, q[0], q[1], q[2], q[3], q[4]);
     httpd_resp_set_type(r, "application/json");
     return httpd_resp_sendstr(r, o);
 }

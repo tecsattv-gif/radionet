@@ -61,8 +61,8 @@ function comecar(){$('ent').hidden=true;$('app').hidden=false;vl=-1;falhas=0;cic
 const EST=['Sem Wi-Fi','Baixando a lista do app...','Ligando à rádio...','Carregando o som...','','Esta rádio não abriu. Tentando de novo...','Parada','Esta rádio usa um formato que a telinha não toca.'];
 const por=(e,t)=>{if(e.textContent!==t)e.textContent=t};
 function mostra(){const e=E;por($('nome'),e.nome);por($('n'),e.av?'Achada na busca':e.n?(e.i+1)+' de '+e.n:'Rádio de teste');
-por($('sai'),e.bt?'Bluetooth: '+(e.bn||'ligado'):'Alto-falante');
-por($('mus'),e.e==4?(e.m||'No ar'):EST[e.e]||'');$('mus').className=e.e==0||e.e==5||e.e==7?'mau':'';
+por($('sai'),e.bt?'Bluetooth: '+(e.bn||'ligado'):e.es?'Bluetooth: desligado':'Alto-falante');
+por($('mus'),e.e==4?(e.es?'Sem som: à espera do Pioneer':e.m||'No ar'):EST[e.e]||'');$('mus').className=e.e==0||e.e==5||e.e==7||e.e==4&&e.es?'mau':'';
 $('ic').setAttribute('d',e.t?'M6 6h12v12H6z':'M6 4l14 8-14 8z');$('toca').setAttribute('aria-label',e.t?'Parar':'Tocar');
 if(Date.now()-mexe>2500){$('vol').value=e.v;por($('ov'),''+e.v);e.q.forEach((v,i)=>{const r=$('q'+i);r.value=v;por($('o'+i),(v>0?'+':'')+v)})}
 $('todas').className=e.fs?'':'on';$('favs').className=e.fs?'on':'';marca()}

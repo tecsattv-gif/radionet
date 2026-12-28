@@ -2,7 +2,7 @@
 
 Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flash, 8 MB de PSRAM, tela AXS15231B 320x480 com toque). O som sai no alto-falante ligado à própria tela. A ESP32-S3 não tem o Bluetooth clássico de que o rádio do caminhão precisa: para isso liga-se por fios à [plaquinha do Pioneer](../pioneer/README.md).
 
-- **Gravar:** `radionet-telinha-0.11.1.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
+- **Gravar:** `radionet-telinha-0.11.2.bin` no endereço `0x0` (ESP Launchpad, DIY). Apaga o programa de fábrica. Gravar de novo não apaga o Wi-Fi nem a lista (ficam em `0x800000`).
 - **Configurar:** Wi-Fi `RadioNet-Tela`, senha `radionet1`, página `http://192.168.4.1`: hotspot (2,4 GHz) e código da lista do app WebRádio. Para voltar aqui: Ajustes > Código da lista, ou BOOT durante 3 s.
 - **Controle pelo telefone:** Ajustes > Telefone mostra um QR code; com o telefone na mesma rede (hotspot ou Wi-Fi), abre no navegador uma página para trocar de rádio, tocar e parar, volume, equalizador e favoritas (`controle.c`, `controle.html`). Só entra quem tem o código de 6 letras; "Novo código" tira o acesso a quem já entrou. Só liga depois de se abrir essa tela a primeira vez, e pode desligar-se lá. É http na rede local, não funciona de fora dela nem em redes que isolam os aparelhos (alguns Wi-Fi públicos). Ordens: `GET /e` (estado), `GET /l` (lista), `POST /o?x=ordem&v=valor&b=banda&l=lista`, com o cabeçalho `X-Codigo`.
 - **Wi-Fi na tela:** Ajustes > Wi-Fi procura as redes de 2,4 GHz; toca-se numa e escreve-se a senha ali mesmo (`redes.c`). A rede nova só fica guardada se der endereço; com a senha errada ou sem resposta (3 falhas ou 40 s) volta sozinha à anterior e diz porquê. Guarda as senhas das últimas 5 redes. Redes WEP e de empresa não aparecem.
@@ -19,12 +19,14 @@ Web rádio que toca sozinha na tela de 3,5" JC3248W535C (ESP32-S3, 16 MB de flas
 - **Favoritas:** o coração na tela principal, ou ao lado de cada rádio na lista, põe-na e tira-a das favoritas. Rádios > Favoritas mostra só essas (Todas volta à lista inteira), e então anterior/próxima (na tela, no Pioneer e no BOOT) andam só por elas. Guardam-se na telinha pelo endereço da rádio (até 130), por isso não se perdem quando a lista muda de ordem; não vão para o app.
 - **Gráfico do som (analisador de espectro):** tocar nele troca as cores: verde, amarelo e vermelho (de origem), arco-íris, ou a cor da tela. Fica guardado.
 - **Girar a tela:** Ajustes > Tela e cores > Girar a tela. Cada toque dá um quarto de volta: em pé, deitada, em pé ao contrário, deitada ao contrário. Fica guardado. As telas têm uma arrumação própria para 480x320 (em `ui.c`, `D(em pé, deitada)`); a imagem é girada ao enviar (`lv_port.c`) e o toque em `esp_bsp.c`.
-- **Saída do som:** com a plaquinha ligada ao Pioneer o som vai para lá, em estéreo; senão sai no alto-falante. Cada saída tem o seu volume. Em Ajustes dá para escolher só o alto-falante.
+- **Saída do som:** com a plaquinha ligada ao Pioneer o som vai para lá, em estéreo; senão sai no alto-falante. Cada saída tem o seu volume. Em Ajustes > Som escolhe-se: "Pioneer, se houver", "só alto-falante" ou "só Pioneer" (sem ele, a telinha fica calada).
 - **Alto-falante:** conector de 2 pinos do lado do conector de 8 pinos, o mais perto do USB. O outro conector de 2 pinos, ao lado do furinho, é da **bateria**: não ligar lá o alto-falante.
 - **Pinos:** tela CS 45, CLK 47, D0-D3 21/48/40/39, TE 38, luz 1; toque SDA 4, SCL 8; som BCLK 42, LRCLK 2, DATA 41; BOOT 0.
 - **Compilar:** ESP-IDF 5.5.4, `idf.py build` nesta pasta (sem acesso ao registo de componentes: copiar `lvgl` 8.3.11 e `esp_audio_codec` 2.7.0 para `components/` e usar `IDF_COMPONENT_MANAGER=0`), depois `esptool merge-bin -o radionet-telinha.bin @flash_args` em `build`. `fontes.sh` refaz as letras.
 - **Toque fantasma:** o sensor às vezes sente um dedo que não está lá, sempre no mesmo ponto, e os botões deixam de responder. Desde a 0.7.2, um toque parado 3 s no mesmo ponto é ignorado (`components/placa/toque.c`) e o resto da tela continua a funcionar. Se mesmo assim ficar preso: tirar da energia 10 s e ligar sem encostar na tela.
 - **Tela e toque:** `components/placa` vem do exemplo do fabricante (Espressif, Apache-2.0), pelo repositório NorthernMan54/JC3248W535EN.
+
+**0.11.2:** saída de som "só Pioneer". Alto-falante confirmado na placa.
 
 **0.11.1:** o atalho da página na tela inicial do telefone tem o ícone do app WebRádio (`icone.png`, feito a partir de `assets/icon.png` do app).
 
